@@ -143,3 +143,22 @@ test('teardown', (t) => {
   sandbox.restore()
   t.end()
 })
+
+test('createSubscriptionWithValidation accepts the annual pricing key and refuses a key the server has no price for', async (t) => {
+  t.plan(3)
+  const svc = makeService()
+  const create = sandbox.stub(svc, 'createSubscription').resolves({ ok: true })
+
+  await svc.createSubscriptionWithValidation({ workspaceId: 'ws1', planId: 'plan1', pricingKey: 'annual' })
+  await svc.createSubscriptionWithValidation({ workspaceId: 'ws1', planId: 'plan1', pricingKey: 'monthly' })
+  t.deepEqual(create.getCalls().map((c) => c.args[0].pricingKey), ['annual', 'monthly'])
+
+  try {
+    await svc.createSubscriptionWithValidation({ workspaceId: 'ws1', planId: 'plan1', pricingKey: 'yearly' })
+    t.fail('yearly must be refused')
+  } catch (error) {
+    t.match(error.message, /"monthly" or "annual"/)
+  }
+  t.equal(create.callCount, 2, 'the refused call reached nothing')
+  sandbox.restore()
+})
