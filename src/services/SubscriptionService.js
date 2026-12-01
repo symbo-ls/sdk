@@ -583,4 +583,87 @@ export class SubscriptionService extends BaseService {
       { method: 'POST' }
     )
   }
+
+  // ==================== SYMBOLS LIVE (per-project hosting plan) ====================
+  //
+  // Symbols Live is the hosting plan of ONE site (project): `live_20`,
+  // `live_50`, `live_100`, monthly or annual (the public list: the rate
+  // card's `livePlans`, or PlanService#getLivePlans). It is billed apart from
+  // the workspace plan, never through the workspace subscription methods
+  // above. Every call needs an ADMIN of the site's workspace. On a refusal
+  // the thrown error carries `status` and the server's code in
+  // `cause.error`: `live_subscription_exists` (409), `no_live_subscription`
+  // (409), `invalid_live_plan` / `invalid_pricing_key` (400),
+  // `live_needs_workspace` (400), `live_price_missing` (503).
+  // Answers carry no Stripe id.
+
+  /**
+   * Start a Stripe Checkout for a site's Live plan.
+   * `POST /core/live/projects/:projectId/checkout`.
+   *
+   * @param {string} projectId
+   * @param {{ planKey: 'live_20'|'live_50'|'live_100', pricingKey?: 'monthly'|'annual', successUrl?: string, cancelUrl?: string }} options
+   * @returns {Promise<{ url: string, sessionId: string }>} open `url` to pay
+   */
+  async createLiveCheckout (projectId, options = {}) {
+    if (!projectId) throw new Error('projectId is required')
+    const { planKey, pricingKey = 'monthly', successUrl, cancelUrl } = options || {}
+    if (!planKey) throw new Error('planKey is required')
+    return this._call(
+      'createLiveCheckout',
+      `/live/projects/${encodeURIComponent(projectId)}/checkout`,
+      { method: 'POST', body: { planKey, pricingKey, successUrl, cancelUrl } }
+    )
+  }
+
+  /**
+   * The site's Live plan, or null when it has none.
+   * `GET /core/live/projects/:projectId`.
+   *
+   * @param {string} projectId
+   * @returns {Promise<null | { projectId: string, product: 'live', planKey: string, planName: string, pricingKey: string, status: string, entitled: boolean, amount: number, currency: string, interval: string, creditsPerMonth: number, cancelAtPeriodEnd: boolean, currentPeriodStart: string|null, currentPeriodEnd: string|null, nextGrantAt: string|null }>}
+   */
+  async getLiveSubscription (projectId) {
+    if (!projectId) throw new Error('projectId is required')
+    return this._call(
+      'getLiveSubscription',
+      `/live/projects/${encodeURIComponent(projectId)}`
+    )
+  }
+
+  /**
+   * Move a running Live plan to another plan or billing period (the change
+   * is invoiced at once). The same plan and period undoes a scheduled cancel.
+   * `POST /core/live/projects/:projectId/change`.
+   *
+   * @param {string} projectId
+   * @param {{ planKey: 'live_20'|'live_50'|'live_100', pricingKey?: 'monthly'|'annual' }} options
+   * @returns {Promise<object>} the site's Live plan after the change
+   */
+  async changeLiveSubscription (projectId, options = {}) {
+    if (!projectId) throw new Error('projectId is required')
+    const { planKey, pricingKey = 'monthly' } = options || {}
+    if (!planKey) throw new Error('planKey is required')
+    return this._call(
+      'changeLiveSubscription',
+      `/live/projects/${encodeURIComponent(projectId)}/change`,
+      { method: 'POST', body: { planKey, pricingKey } }
+    )
+  }
+
+  /**
+   * Cancel the site's Live plan at the end of the paid period; it stays
+   * active until then. `POST /core/live/projects/:projectId/cancel`.
+   *
+   * @param {string} projectId
+   * @returns {Promise<object>} the site's Live plan, `cancelAtPeriodEnd: true`
+   */
+  async cancelLiveSubscription (projectId) {
+    if (!projectId) throw new Error('projectId is required')
+    return this._call(
+      'cancelLiveSubscription',
+      `/live/projects/${encodeURIComponent(projectId)}/cancel`,
+      { method: 'POST' }
+    )
+  }
 }

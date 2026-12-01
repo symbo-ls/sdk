@@ -195,6 +195,8 @@ export const SERVICE_METHODS = {
   getPlansByPriceRange: 'plan',
   getPlanByKey: 'plan',
   getPlansWithPricing: 'plan',
+  // Symbols Live — the public per-site hosting plans (?product=live).
+  getLivePlans: 'plan',
 
   // Subscription methods (moved to subscription service)
   createSubscription: 'subscription',
@@ -660,6 +662,13 @@ export const SERVICE_METHODS = {
   canAccessProjectFeature: 'subscription',
   grantProjectFeature: 'subscription',
   revokeProjectFeature: 'subscription',
+
+  // Symbols Live — one site's hosting plan (POST/GET /core/live/projects/:id…),
+  // billed apart from the workspace plan.
+  createLiveCheckout: 'subscription',
+  getLiveSubscription: 'subscription',
+  changeLiveSubscription: 'subscription',
+  cancelLiveSubscription: 'subscription',
 
   // Tracking config/flush — paired with trackEvent (already registered
   // above). Admin tools that drain the analytics queue or reconfigure
