@@ -288,9 +288,11 @@ export class SubscriptionService extends BaseService {
       }
     }
 
-    // Validate pricingKey
-    if (subscriptionData.pricingKey && !['monthly', 'yearly'].includes(subscriptionData.pricingKey)) {
-      throw new Error('Pricing key must be either "monthly" or "yearly"')
+    // Validate pricingKey. These are the keys the server's plan rows carry
+    // (initPlans: 'monthly' and, since 2026-12-01, 'annual'). 'yearly' was
+    // never a server key: it passed here and failed at the server.
+    if (subscriptionData.pricingKey && !['monthly', 'annual'].includes(subscriptionData.pricingKey)) {
+      throw new Error('Pricing key must be either "monthly" or "annual"')
     }
 
     return await this.createSubscription(subscriptionData)
