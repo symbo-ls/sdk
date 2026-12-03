@@ -930,9 +930,15 @@ export const SERVICE_METHODS = {
   // External company-registry proxy (bellforge D2-1) — authenticated,
   // NOT workspace-scoped; rides the server's provider chain + 1h cache.
   // GET /core/registry/fr/search?q=&limit= → { rows, provider, cached? }
+  // GET /core/registry/fr/search?q=&naf=&section=&department=&region=
+  //   &category=&revMin=&revMax=&netMin=&netMax=&page=&limit=
+  //                                         → { rows, provider, cached?, total, page, pages }
   // GET /core/registry/fr/company/:siren   → { company, provider }
-  // GET /core/registry/fr/status           → { mode, providers }
+  // GET /core/registry/fr/status           → { mode, providers, searchFilters? }
   frSearch: 'registry',
+  frFind: 'registry',
   frCompany: 'registry',
+  frFinancials: 'registry',
+  frLegal: 'registry',
   frStatus: 'registry'
 }
