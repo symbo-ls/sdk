@@ -637,17 +637,19 @@ export class SubscriptionService extends BaseService {
    * `POST /core/live/projects/:projectId/change`.
    *
    * @param {string} projectId
+   * An omitted `pricingKey` keeps the billing period the plan has now.
+   *
    * @param {{ planKey: 'live_20'|'live_50'|'live_100', pricingKey?: 'monthly'|'annual' }} options
    * @returns {Promise<object>} the site's Live plan after the change
    */
   async changeLiveSubscription (projectId, options = {}) {
     if (!projectId) throw new Error('projectId is required')
-    const { planKey, pricingKey = 'monthly' } = options || {}
+    const { planKey, pricingKey } = options || {}
     if (!planKey) throw new Error('planKey is required')
     return this._call(
       'changeLiveSubscription',
       `/live/projects/${encodeURIComponent(projectId)}/change`,
-      { method: 'POST', body: { planKey, pricingKey } }
+      { method: 'POST', body: { planKey, ...(pricingKey && { pricingKey }) } }
     )
   }
 

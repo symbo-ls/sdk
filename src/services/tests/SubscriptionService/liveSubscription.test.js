@@ -142,8 +142,18 @@ test('changeLiveSubscription POSTs to /live/projects/:id/change', async (t) => {
   const [endpoint, init] = request.firstCall.args
   t.equal(endpoint, `/live/projects/${PROJECT}/change`)
   t.equal(init.method, 'POST')
-  t.deepEqual(JSON.parse(init.body), { planKey: 'live_100', pricingKey: 'monthly' })
+  t.deepEqual(
+    JSON.parse(init.body),
+    { planKey: 'live_100' },
+    'an omitted period is not sent: the server keeps the one the plan has'
+  )
   t.equal(data.planKey, 'live_100')
+
+  await svc.changeLiveSubscription(PROJECT, { planKey: 'live_100', pricingKey: 'annual' })
+  t.deepEqual(JSON.parse(request.secondCall.args[1].body), {
+    planKey: 'live_100',
+    pricingKey: 'annual'
+  })
   sandbox.restore()
   t.end()
 })
