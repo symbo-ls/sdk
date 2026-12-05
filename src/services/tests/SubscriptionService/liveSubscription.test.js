@@ -10,6 +10,7 @@ import { SERVICE_METHODS } from '../../../utils/services.js'
 //   POST /live/projects/:projectId/checkout  { planKey, pricingKey, successUrl?, cancelUrl? }
 //   POST /live/projects/:projectId/change    { planKey, pricingKey }
 //   POST /live/projects/:projectId/cancel
+//   POST /live/projects/:projectId/payment-method { returnUrl? }
 // and the public Live list GET /plans/pricing?product=live. This suite pins
 // the SDK's request shaping (endpoint, method, body, envelope unwrap,
 // required args, the server's refusal reaching the caller). Transport is
@@ -37,12 +38,13 @@ test('teardown-before', (t) => {
 })
 
 test('the Live methods are flat-exposed: subscription service, getLivePlans on plan', (t) => {
-  t.plan(5)
+  t.plan(6)
   for (const name of [
     'createLiveCheckout',
     'getLiveSubscription',
     'changeLiveSubscription',
-    'cancelLiveSubscription'
+    'cancelLiveSubscription',
+    'createLivePaymentUpdate'
   ]) {
     t.equal(SERVICE_METHODS[name], 'subscription', name)
   }
@@ -98,7 +100,8 @@ test('createLiveCheckout / changeLiveSubscription refuse a missing projectId or 
     () => svc.changeLiveSubscription(PROJECT, {}),
     () => svc.changeLiveSubscription(undefined, { planKey: 'live_20' }),
     () => svc.getLiveSubscription(),
-    () => svc.cancelLiveSubscription()
+    () => svc.cancelLiveSubscription(),
+    () => svc.createLivePaymentUpdate()
   ]
   for (const run of cases) {
     try {
@@ -170,6 +173,27 @@ test('cancelLiveSubscription POSTs to /live/projects/:id/cancel with no body', a
   t.equal(init.method, 'POST')
   t.equal(init.body, undefined)
   t.equal(data.cancelAtPeriodEnd, true)
+  sandbox.restore()
+  t.end()
+})
+
+test('createLivePaymentUpdate POSTs to /live/projects/:id/payment-method and returns the url', async (t) => {
+  const svc = makeService()
+  const request = sandbox.stub(svc, '_request').resolves({
+    success: true,
+    data: { url: 'https://billing.stripe.example/p/1' }
+  })
+  const data = await svc.createLivePaymentUpdate(PROJECT, {
+    returnUrl: 'https://symbols.app/back'
+  })
+  const [endpoint, init] = request.firstCall.args
+  t.equal(endpoint, `/live/projects/${PROJECT}/payment-method`)
+  t.equal(init.method, 'POST')
+  t.deepEqual(JSON.parse(init.body), { returnUrl: 'https://symbols.app/back' })
+  t.equal(data.url, 'https://billing.stripe.example/p/1')
+
+  await svc.createLivePaymentUpdate(PROJECT)
+  t.deepEqual(JSON.parse(request.secondCall.args[1].body), {}, 'no returnUrl, no key')
   sandbox.restore()
   t.end()
 })
