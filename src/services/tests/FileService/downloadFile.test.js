@@ -128,3 +128,13 @@ test('downloadFile: an AbortSignal reaches fetch', async (t) => {
   })
   t.end()
 })
+
+// Security read S1: the bearer GET never follows a redirect (the signed-in download route never
+// redirects; a redirect is refused rather than followed with the token's request).
+test('downloadFile: the bearer request refuses redirects', async (t) => {
+  await withFetch(pdfResponse, async (fetch) => {
+    await makeService().downloadFile(FILE_ID)
+    t.equal(fetch.firstCall.args[1].redirect, 'error')
+  })
+  t.end()
+})

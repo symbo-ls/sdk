@@ -470,6 +470,9 @@ export class FileService extends BaseService {
       method: 'GET',
       methodName: 'downloadFile',
       responseType: 'response',
+      // The route never redirects: a redirect is refused, never followed with
+      // the bearer's request.
+      redirect: 'error',
       ...(signal ? { signal } : {})
     })
     const contentType =
