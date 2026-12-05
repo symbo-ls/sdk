@@ -1,22 +1,84 @@
 import { BaseService } from './BaseService.js'
 
+// A file id is a Mongo ObjectId. The download path is built from it, so it is
+// checked first: nothing else ever reaches the URL.
+const FILE_ID_RE = /^[a-f0-9]{24}$/i
+
+// The roles a workspace file may require of its readers (the server's
+// WORKSPACE_ROLES).
+export const WORKSPACE_FILE_MIN_ROLES = Object.freeze([
+  'owner',
+  'admin',
+  'editor',
+  'viewer',
+  'guest'
+])
+
+const _isSet = (value) => value !== undefined && value !== null && value !== ''
+
+// The workspace-file options of an upload: `{ visibility: 'workspace',
+// workspaceId, minRole }`. A workspace file belongs to a workspace, not a
+// project, so a project id is refused and the context project is not added.
+// `minRole` is refused at any other visibility. Throws on a bad value.
+const _workspaceUploadFields = (options) => {
+  if (options.visibility !== 'workspace') {
+    if (_isSet(options.minRole)) {
+      throw new Error("minRole needs visibility: 'workspace'")
+    }
+    return null
+  }
+  if (typeof options.workspaceId !== 'string' || !FILE_ID_RE.test(options.workspaceId)) {
+    throw new Error('A workspace file needs a workspaceId (a workspace id)')
+  }
+  if (!WORKSPACE_FILE_MIN_ROLES.includes(options.minRole)) {
+    throw new Error(
+      `A workspace file needs a minRole: one of ${WORKSPACE_FILE_MIN_ROLES.join(', ')}`
+    )
+  }
+  if (_isSet(options.projectId)) {
+    throw new Error('A workspace file has no projectId')
+  }
+  return { workspaceId: options.workspaceId, minRole: options.minRole }
+}
+
 export class FileService extends BaseService {
   // ==================== FILE METHODS ====================
 
+  /**
+   * Upload one file (POST /core/files/upload).
+   *
+   * @param {File|Blob} file
+   * @param {Object} [options]
+   * @param {string} [options.projectId] - Defaults to the context project
+   *   (never for a workspace file)
+   * @param {'private'|'project'|'public'|'workspace'} [options.visibility] -
+   *   The server default is 'public'. 'workspace' makes a file that only the
+   *   uploader and the workspace's members at or above `minRole` can read,
+   *   through `downloadFile()` (signed in) — never through `getFileUrl()`.
+   * @param {string} [options.workspaceId] - For 'workspace': the workspace id
+   *   (the uploader must hold `minRole` or above there)
+   * @param {'owner'|'admin'|'editor'|'viewer'|'guest'} [options.minRole] - For
+   *   'workspace': the least workspace role a reader needs
+   * @param {string[]} [options.tags]
+   * @param {Object} [options.metadata]
+   */
   async uploadFile(file, options = {}) {
     this._requireReady('uploadFile')
     if (!file) {
       throw new Error('File is required for upload')
     }
+    const workspaceFields = _workspaceUploadFields(options)
 
     const formData = new FormData()
     formData.append('file', file)
 
     // Add optional parameters only if they exist
     const hasProjectIdOption = Object.hasOwn(options, 'projectId')
-    const projectId = hasProjectIdOption
-      ? options.projectId
-      : this._context.project?.id
+    const projectId = workspaceFields
+      ? null
+      : hasProjectIdOption
+        ? options.projectId
+        : this._context.project?.id
     if (projectId != null && projectId !== '') {
       formData.append('projectId', projectId)
     }
@@ -25,6 +87,10 @@ export class FileService extends BaseService {
     }
     if (options.visibility) {
       formData.append('visibility', options.visibility || 'public')
+    }
+    if (workspaceFields) {
+      formData.append('workspaceId', workspaceFields.workspaceId)
+      formData.append('minRole', workspaceFields.minRole)
     }
     if (options.metadata) {
       formData.append('metadata', JSON.stringify(options.metadata))
@@ -150,7 +216,8 @@ export class FileService extends BaseService {
   }
 
   /**
-   * Helper method to get file URL by ID
+   * Helper method to get file URL by ID — the PUBLIC route. It serves only a
+   * `visibility: 'public'` file; read any other file with `downloadFile()`.
    */
   getFileUrl(fileId) {
     if (!fileId) {
@@ -257,6 +324,11 @@ export class FileService extends BaseService {
     this._requireReady('uploadProjectFile')
     if (!file) {
       throw new Error('File is required for upload')
+    }
+    // A project file's entry links the PUBLIC route (getFileUrl), which a
+    // workspace file never answers.
+    if (options.visibility === 'workspace') {
+      throw new Error("A project file cannot have visibility: 'workspace'")
     }
 
     const fileKey = options.key || file.name
@@ -370,6 +442,45 @@ export class FileService extends BaseService {
     if (res && typeof res.text === 'function') return await res.text()
     // An enveloped/parsed body still round-trips to the document text.
     return typeof res === 'object' ? JSON.stringify(res) : String(res)
+  }
+
+  /**
+   * Download a file's BYTES, signed in (GET /core/files/:id/download, with the
+   * bearer). For any file the caller may read: their own, a project file of
+   * their project, a workspace file of a workspace where they hold its
+   * minimum role, a public one. No JSON parse, so a PDF or a DOCX arrives
+   * intact. A file the caller may not read and a missing file both reject
+   * with `status: 404`.
+   *
+   * @param {string} fileId - The file id (a 24-hex id)
+   * @param {Object} [options]
+   * @param {'blob'|'arrayBuffer'} [options.as='blob'] - The type of `data`
+   * @param {AbortSignal} [options.signal]
+   * @returns {Promise<{ data: Blob|ArrayBuffer, contentType: string, size: number }>}
+   */
+  async downloadFile(fileId, { as = 'blob', signal } = {}) {
+    this._requireReady('downloadFile')
+    if (typeof fileId !== 'string' || !FILE_ID_RE.test(fileId)) {
+      throw new Error('fileId must be a file id')
+    }
+    if (as !== 'blob' && as !== 'arrayBuffer') {
+      throw new Error("downloadFile: `as` must be 'blob' or 'arrayBuffer'")
+    }
+    const response = await this._request(`/files/${fileId}/download`, {
+      method: 'GET',
+      methodName: 'downloadFile',
+      responseType: 'response',
+      // The route never redirects: a redirect is refused, never followed with
+      // the bearer's request.
+      redirect: 'error',
+      ...(signal ? { signal } : {})
+    })
+    const contentType =
+      response.headers?.get?.('content-type') || 'application/octet-stream'
+    const data =
+      as === 'arrayBuffer' ? await response.arrayBuffer() : await response.blob()
+    const size = as === 'arrayBuffer' ? data.byteLength : data.size
+    return { data, contentType, size }
   }
 
   /**
