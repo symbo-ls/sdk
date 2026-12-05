@@ -105,11 +105,38 @@ const _wrapRequestError = (error, url) => {
 // in-memory map and must never be logged.
 const _inflightGets = new Map()
 
+// How `_request` reads a successful body (`options.responseType`). 'json' is
+// the default and the old behaviour (204 → null). 'text', 'arrayBuffer' and
+// 'blob' read the body as that type, with no JSON parse — a PDF or a DOCX
+// would fail `response.json()`. 'response' hands back the fetch Response
+// itself (status checked, body unread), for a caller that needs headers too.
+// An error status is read the same way for every type: its JSON envelope
+// (`{ message }`) when it has one.
+const _RESPONSE_TYPES = new Set(['json', 'text', 'arrayBuffer', 'blob', 'response'])
+
+const _readResponseBody = (response, responseType) => {
+  switch (responseType) {
+    case 'text':
+      return response.text()
+    case 'arrayBuffer':
+      return response.arrayBuffer()
+    case 'blob':
+      return response.blob()
+    case 'response':
+      return response
+    default:
+      return response.status === 204 ? null : response.json()
+  }
+}
+
+// Only a JSON read is shared: a body stream is read once, and a Response,
+// Blob or ArrayBuffer is not a plain payload the followers can clone.
 const _canDedupeRequest = (method, options) =>
   method === 'GET' &&
   options.dedupe !== false &&
   options.signal === undefined &&
-  options.body === undefined
+  options.body === undefined &&
+  (options.responseType === undefined || options.responseType === 'json')
 
 const _dedupeGetKey = (url, headers) => {
   const h = headers || {}
@@ -340,10 +367,14 @@ export class BaseService {
     }
   }
 
-  // Shared HTTP request method
+  // Shared HTTP request method. `options.responseType` — see _RESPONSE_TYPES.
   async _request (endpoint, options = {}) {
     const url = `${this._apiUrl}/core${endpoint}`
     const method = String(options.method || 'GET').toUpperCase()
+    const { responseType = 'json', ...fetchOptions } = options
+    if (!_RESPONSE_TYPES.has(responseType)) {
+      throw new Error(`Unknown responseType: ${responseType}`)
+    }
 
     const defaultHeaders = {}
 
@@ -388,7 +419,7 @@ export class BaseService {
       for (let attempt = 0; ; attempt++) {
         try {
           const response = await fetch(url, {
-            ...options,
+            ...fetchOptions,
             headers: {
               ...defaultHeaders,
               ...options.headers
@@ -419,7 +450,9 @@ export class BaseService {
             throw httpErr
           }
 
-          return response.status === 204 ? null : response.json()
+          // Not awaited, as before: a body that fails to parse rejects to the
+          // caller as itself, never wrapped, tracked or retried here.
+          return _readResponseBody(response, responseType)
         } catch (error) {
           const wrapped = error?.status !== undefined ? error : _wrapRequestError(error, url)
           if (_shouldRetryRequest(wrapped, method, options.methodName, attempt, maxRetries)) {

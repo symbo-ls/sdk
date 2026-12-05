@@ -230,6 +230,9 @@ export const SERVICE_METHODS = {
   // companion to getFileUrl, which serves only the PUBLIC route and 404s on
   // private uploads.
   downloadFileContent: 'file',
+  // Signed-in BINARY read of the same route: bytes + content type, no JSON
+  // parse (a workspace file's only way out; a PDF or DOCX arrives intact).
+  downloadFile: 'file',
   // Server-side text extraction (GET /core/files/:id/extract-text) — docx/pdf
   // -> plain text via the same auth-checked read as downloadFileContent.
   extractFileText: 'file',
