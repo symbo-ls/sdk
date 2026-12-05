@@ -669,6 +669,7 @@ export const SERVICE_METHODS = {
   getLiveSubscription: 'subscription',
   changeLiveSubscription: 'subscription',
   cancelLiveSubscription: 'subscription',
+  createLivePaymentUpdate: 'subscription',
 
   // Tracking config/flush — paired with trackEvent (already registered
   // above). Admin tools that drain the analytics queue or reconfigure

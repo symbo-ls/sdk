@@ -632,13 +632,13 @@ export class SubscriptionService extends BaseService {
   }
 
   /**
-   * Move a running Live plan to another plan or billing period (the change
-   * is invoiced at once). The same plan and period undoes a scheduled cancel.
-   * `POST /core/live/projects/:projectId/change`.
+   * Move a running Live plan to another plan or billing period. An upgrade is
+   * applied and charged at once; a downgrade or a monthly/annual switch takes
+   * effect at the end of the paid period. The same plan and period undoes a
+   * scheduled cancel or change. An omitted `pricingKey` keeps the billing
+   * period the plan has now. `POST /core/live/projects/:projectId/change`.
    *
    * @param {string} projectId
-   * An omitted `pricingKey` keeps the billing period the plan has now.
-   *
    * @param {{ planKey: 'live_20'|'live_50'|'live_100', pricingKey?: 'monthly'|'annual' }} options
    * @returns {Promise<object>} the site's Live plan after the change
    */
@@ -654,11 +654,12 @@ export class SubscriptionService extends BaseService {
   }
 
   /**
-   * Cancel the site's Live plan at the end of the paid period; it stays
-   * active until then. `POST /core/live/projects/:projectId/cancel`.
+   * Cancel the site's Live plan. A plan that grants stays active until the end
+   * of the paid period; one that grants nothing (past due, unpaid, incomplete,
+   * paused) ends at once. `POST /core/live/projects/:projectId/cancel`.
    *
    * @param {string} projectId
-   * @returns {Promise<object>} the site's Live plan, `cancelAtPeriodEnd: true`
+   * @returns {Promise<object>} the site's Live plan after the cancel
    */
   async cancelLiveSubscription (projectId) {
     if (!projectId) throw new Error('projectId is required')
@@ -666,6 +667,24 @@ export class SubscriptionService extends BaseService {
       'cancelLiveSubscription',
       `/live/projects/${encodeURIComponent(projectId)}/cancel`,
       { method: 'POST' }
+    )
+  }
+
+  /**
+   * The Stripe page where the payer replaces the card of a site's Live plan.
+   * `POST /core/live/projects/:projectId/payment-method`.
+   *
+   * @param {string} projectId
+   * @param {{ returnUrl?: string }} [options]
+   * @returns {Promise<{ url: string }>} open `url` to change the card
+   */
+  async createLivePaymentUpdate (projectId, options = {}) {
+    if (!projectId) throw new Error('projectId is required')
+    const { returnUrl } = options || {}
+    return this._call(
+      'createLivePaymentUpdate',
+      `/live/projects/${encodeURIComponent(projectId)}/payment-method`,
+      { method: 'POST', body: { ...(returnUrl && { returnUrl }) } }
     )
   }
 }
