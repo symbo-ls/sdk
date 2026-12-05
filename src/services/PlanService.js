@@ -42,6 +42,32 @@ export class PlanService extends BaseService {
   }
 
   /**
+   * The public Symbols Live plans (the per-site hosting plans), cheapest
+   * first: `GET /core/plans/pricing?product=live` (no authentication
+   * required). Each entry carries `planKey` and, per pricing option, the
+   * `pricingKey` that SubscriptionService#createLiveCheckout takes; no Stripe
+   * id or lookup key. `getPlans` / `getPlansWithPricing` stay the workspace
+   * plans.
+   * @returns {Promise<Array<object>>}
+   */
+  async getLivePlans () {
+    // Raw `_request` like getPlansWithPricing: a public read must work before
+    // the service is ready (signed out), which `_call`'s ready check refuses.
+    try {
+      const response = await this._request('/plans/pricing?product=live', {
+        method: 'GET',
+        methodName: 'getLivePlans'
+      })
+      if (response.success) {
+        return response.data
+      }
+      throw new Error(response.message)
+    } catch (error) {
+      throw new Error(`Failed to get Live plans: ${error.message}`, { cause: error })
+    }
+  }
+
+  /**
    * Get a specific plan by ID (no authentication required)
    */
   async getPlan (planId) {

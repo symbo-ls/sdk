@@ -288,9 +288,11 @@ export class SubscriptionService extends BaseService {
       }
     }
 
-    // Validate pricingKey
-    if (subscriptionData.pricingKey && !['monthly', 'yearly'].includes(subscriptionData.pricingKey)) {
-      throw new Error('Pricing key must be either "monthly" or "yearly"')
+    // Validate pricingKey. These are the keys the server's plan rows carry
+    // (initPlans: 'monthly' and, since 2026-12-01, 'annual'). 'yearly' was
+    // never a server key: it passed here and failed at the server.
+    if (subscriptionData.pricingKey && !['monthly', 'annual'].includes(subscriptionData.pricingKey)) {
+      throw new Error('Pricing key must be either "monthly" or "annual"')
     }
 
     return await this.createSubscription(subscriptionData)
@@ -579,6 +581,110 @@ export class SubscriptionService extends BaseService {
       'revokeProjectFeature',
       `/subscriptions/project/${projectId}/features/${encodeURIComponent(featureKey)}/revoke`,
       { method: 'POST' }
+    )
+  }
+
+  // ==================== SYMBOLS LIVE (per-project hosting plan) ====================
+  //
+  // Symbols Live is the hosting plan of ONE site (project): `live_20`,
+  // `live_50`, `live_100`, monthly or annual (the public list: the rate
+  // card's `livePlans`, or PlanService#getLivePlans). It is billed apart from
+  // the workspace plan, never through the workspace subscription methods
+  // above. Every call needs an ADMIN of the site's workspace. On a refusal
+  // the thrown error carries `status` and the server's code in
+  // `cause.error`: `live_subscription_exists` (409), `no_live_subscription`
+  // (409), `invalid_live_plan` / `invalid_pricing_key` (400),
+  // `live_needs_workspace` (400), `live_price_missing` (503).
+  // Answers carry no Stripe id.
+
+  /**
+   * Start a Stripe Checkout for a site's Live plan.
+   * `POST /core/live/projects/:projectId/checkout`.
+   *
+   * @param {string} projectId
+   * @param {{ planKey: 'live_20'|'live_50'|'live_100', pricingKey?: 'monthly'|'annual', successUrl?: string, cancelUrl?: string }} options
+   * @returns {Promise<{ url: string, sessionId: string }>} open `url` to pay
+   */
+  async createLiveCheckout (projectId, options = {}) {
+    if (!projectId) throw new Error('projectId is required')
+    const { planKey, pricingKey = 'monthly', successUrl, cancelUrl } = options || {}
+    if (!planKey) throw new Error('planKey is required')
+    return this._call(
+      'createLiveCheckout',
+      `/live/projects/${encodeURIComponent(projectId)}/checkout`,
+      { method: 'POST', body: { planKey, pricingKey, successUrl, cancelUrl } }
+    )
+  }
+
+  /**
+   * The site's Live plan, or null when it has none.
+   * `GET /core/live/projects/:projectId`.
+   *
+   * @param {string} projectId
+   * @returns {Promise<null | { projectId: string, product: 'live', planKey: string, planName: string, pricingKey: string, status: string, entitled: boolean, amount: number, currency: string, interval: string, creditsPerMonth: number, cancelAtPeriodEnd: boolean, currentPeriodStart: string|null, currentPeriodEnd: string|null, nextGrantAt: string|null }>}
+   */
+  async getLiveSubscription (projectId) {
+    if (!projectId) throw new Error('projectId is required')
+    return this._call(
+      'getLiveSubscription',
+      `/live/projects/${encodeURIComponent(projectId)}`
+    )
+  }
+
+  /**
+   * Move a running Live plan to another plan or billing period. An upgrade is
+   * applied and charged at once; a downgrade or a monthly/annual switch takes
+   * effect at the end of the paid period. The same plan and period undoes a
+   * scheduled cancel or change. An omitted `pricingKey` keeps the billing
+   * period the plan has now. `POST /core/live/projects/:projectId/change`.
+   *
+   * @param {string} projectId
+   * @param {{ planKey: 'live_20'|'live_50'|'live_100', pricingKey?: 'monthly'|'annual' }} options
+   * @returns {Promise<object>} the site's Live plan after the change
+   */
+  async changeLiveSubscription (projectId, options = {}) {
+    if (!projectId) throw new Error('projectId is required')
+    const { planKey, pricingKey } = options || {}
+    if (!planKey) throw new Error('planKey is required')
+    return this._call(
+      'changeLiveSubscription',
+      `/live/projects/${encodeURIComponent(projectId)}/change`,
+      { method: 'POST', body: { planKey, ...(pricingKey && { pricingKey }) } }
+    )
+  }
+
+  /**
+   * Cancel the site's Live plan. A plan that grants stays active until the end
+   * of the paid period; one that grants nothing (past due, unpaid, incomplete,
+   * paused) ends at once. `POST /core/live/projects/:projectId/cancel`.
+   *
+   * @param {string} projectId
+   * @returns {Promise<object>} the site's Live plan after the cancel
+   */
+  async cancelLiveSubscription (projectId) {
+    if (!projectId) throw new Error('projectId is required')
+    return this._call(
+      'cancelLiveSubscription',
+      `/live/projects/${encodeURIComponent(projectId)}/cancel`,
+      { method: 'POST' }
+    )
+  }
+
+  /**
+   * The Stripe page where the payer replaces the card of a site's Live plan.
+   * `POST /core/live/projects/:projectId/payment-method`.
+   *
+   * @param {string} projectId
+   * @param {{ returnUrl?: string }} [options]
+   * @returns {Promise<{ url: string }>} open `url` to change the card
+   */
+  async createLivePaymentUpdate (projectId, options = {}) {
+    if (!projectId) throw new Error('projectId is required')
+    const { returnUrl } = options || {}
+    return this._call(
+      'createLivePaymentUpdate',
+      `/live/projects/${encodeURIComponent(projectId)}/payment-method`,
+      { method: 'POST', body: { ...(returnUrl && { returnUrl }) } }
     )
   }
 }
