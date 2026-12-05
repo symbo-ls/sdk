@@ -2004,6 +2004,7 @@ const ENTITY_ROUTES = {
       update: 'chat.updateMember',
       remove: 'chat.removeMember',
       markRead: 'chat.markRead',
+      markThreadRead: 'chat.markThreadRead',
       mute: 'chat.muteChannel'
     },
     argMap: {
@@ -2025,6 +2026,13 @@ const ENTITY_ROUTES = {
       markRead: (a) => [
         a?.channelId,
         a?.userId,
+        a?.lastReadAt ?? new Date().toISOString(),
+        a?.threads === true
+      ],
+      markThreadRead: (a) => [
+        a?.channelId,
+        a?.userId,
+        a?.threadRootId,
         a?.lastReadAt ?? new Date().toISOString()
       ],
       mute: (a) => [a?.channelId, a?.userId, a?.muted]
