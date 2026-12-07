@@ -173,6 +173,24 @@ export class WorkspaceService extends BaseService {
     })
   }
 
+  /**
+   * Leave ONE workspace yourself (any member, the caller only; the
+   * organization has its own `leaveOrganization`). The server ends the same
+   * things an admin removal ends. `remainingRole` is not null when an
+   * organization or team role still opens the workspace.
+   * Refusals: 409 `last_owner_cannot_leave` (make another owner first), 409
+   * `no_direct_membership` (the access comes from the organization), 404
+   * `workspace_not_found`.
+   * @param {string} workspaceId
+   * @returns {Promise<{workspaceId: string, remainingRole: string|null}>}
+   */
+  async leaveWorkspace (workspaceId) {
+    if (!workspaceId) throw new Error('workspaceId is required')
+    return this._call('leaveWorkspace', `/workspaces/${workspaceId}/leave`, {
+      method: 'POST'
+    })
+  }
+
   // ==================== DATA EXPORT ("export any time") ====================
   //
   // An owner/admin archive of the workspace data (server domains/workspaceExport).

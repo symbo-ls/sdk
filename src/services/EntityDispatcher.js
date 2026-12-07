@@ -462,7 +462,12 @@ const ENTITY_ROUTES = {
       get: 'getWorkspace',
       create: 'createWorkspace',
       update: 'updateWorkspace',
-      remove: 'deleteWorkspace'
+      remove: 'deleteWorkspace',
+      // leave — the caller leaves one workspace (self only).
+      leave: 'leaveWorkspace'
+    },
+    argMap: {
+      leave: (a) => [a && typeof a === 'object' ? a.workspaceId ?? a.id : a]
     }
   },
   'workspace.members': {
