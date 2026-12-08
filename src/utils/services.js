@@ -580,6 +580,7 @@ export const SERVICE_METHODS = {
   addWorkspaceMember: 'workspace',
   updateWorkspaceMemberRole: 'workspace',
   removeWorkspaceMember: 'workspace',
+  leaveWorkspace: 'workspace',
   // Records-plane LOCATION axis — read/assign WorkspaceMember.recordScope
   // (server a95cda9f). See WorkspaceService.js for the full contract.
   getWorkspaceMemberRecordScope: 'workspace',
