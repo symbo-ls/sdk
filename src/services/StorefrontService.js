@@ -194,16 +194,25 @@ export class StorefrontService extends BaseService {
   }
 
   // POST /core/storefront/:workspaceId/auth/verify-otp
-  // `password` (optional) — the account's current password. The first email
-  // code of an account keeps the password (and its phone) only when the
-  // request carries it; a sign-up flow (register → verify) passes the password
-  // the person just chose. Resolves `{ verified, purpose, passwordCleared }`.
-  verifyStorefrontCustomerOtp (workspaceId, { phone, email, code, purpose, password } = {}) {
+  // PUBLIC — checks the emailed code (codes are checked by `email`; a
+  // `phone` key answers `sms_not_available`). Optional second proof next to
+  // the code, for the first proof of the account's email: `password` (the
+  // current password) or `customerToken` (a signed-in customer session of the
+  // same account, sent as a one-off Authorization header). With one, nothing
+  // ends. Without one the email is proven too, and the sign-in methods set up
+  // before it end at the first sign-in by that email (code / provider / reset)
+  // — so a signed-in page should pass its `customerToken`. The session is
+  // never ended by this call. Resolves `{ verified, purpose }`.
+  verifyStorefrontCustomerOtp (workspaceId, { phone, email, code, purpose, password } = {}, customerToken) {
     if (!workspaceId) throw new Error('workspaceId is required')
     return this._call(
       'verifyStorefrontCustomerOtp',
       `/storefront/${encodeURIComponent(workspaceId)}/auth/verify-otp`,
-      { method: 'POST', body: { phone, email, code, purpose, password } }
+      {
+        method: 'POST',
+        body: { phone, email, code, purpose, password },
+        headers: _customerHeaders(customerToken)
+      }
     )
   }
 

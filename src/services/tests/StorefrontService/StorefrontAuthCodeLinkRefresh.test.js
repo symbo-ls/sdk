@@ -122,6 +122,17 @@ test('verifyStorefrontCustomerOtp passes the optional current password', async (
   done(t)
 })
 
+test('verifyStorefrontCustomerOtp sends an optional customer session as a one-off header', async (t) => {
+  const { svc, call } = makeService()
+  await svc.verifyStorefrontCustomerOtp(WS, { email: 'a@example.com', code: '123456', purpose: 'verify' }, TOKEN)
+  t.equal(call.firstCall.args[1], `/storefront/${WS}/auth/verify-otp`)
+  t.deepEqual(call.firstCall.args[2].headers, { Authorization: `Bearer ${TOKEN}` })
+  t.equal(JSON.stringify(call.firstCall.args[2].body).includes(TOKEN), false, 'never in the body')
+  await svc.verifyStorefrontCustomerOtp(WS, { email: 'a@example.com', code: '123456' })
+  t.equal(call.secondCall.args[2].headers, undefined, 'no header without a session')
+  done(t)
+})
+
 test('identity rule + flat exposure for the storefront customer session methods', (t) => {
   const base = new BaseService({})
   for (const m of [
