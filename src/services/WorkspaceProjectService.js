@@ -439,13 +439,27 @@ export class WorkspaceProjectService extends BaseService {
           method: 'DELETE'
         }
       ),
-    markRead: (channelId, userId, lastReadAt) =>
+    // `threads: true` ("Mark as read") also reads every thread in the
+    // channel, in this same request (the server moves thread_reads_since).
+    markRead: (channelId, userId, lastReadAt, threads) =>
       this._ws(
         'chat.markRead',
         `/chat/channels/${encodeURIComponent(channelId)}/members/${encodeURIComponent(userId)}/read`,
         {
           method: 'POST',
-          body: { lastReadAt }
+          body: threads === true ? { lastReadAt, threads: true } : { lastReadAt }
+        }
+      ),
+    // Per-thread read marker: moves the caller's threadReads[threadRootId]
+    // forward (the server never moves it back). The member row it returns
+    // carries thread_reads + thread_reads_since.
+    markThreadRead: (channelId, userId, threadRootId, lastReadAt) =>
+      this._ws(
+        'chat.markThreadRead',
+        `/chat/channels/${encodeURIComponent(channelId)}/members/${encodeURIComponent(userId)}/thread-read`,
+        {
+          method: 'POST',
+          body: { threadRootId, lastReadAt }
         }
       ),
     muteChannel: (channelId, userId, muted) =>
