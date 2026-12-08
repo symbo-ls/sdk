@@ -119,6 +119,7 @@ export const SERVICE_REGISTRY = Object.freeze({
   meet: { className: 'MeetService', load: () => import('./MeetService.js').then((m) => m.MeetService) },
   calendar: { className: 'CalendarService', load: () => import('./CalendarService.js').then((m) => m.CalendarService) },
   storefront: { className: 'StorefrontService', load: () => import('./StorefrontService.js').then((m) => m.StorefrontService) },
+  partyPortal: { className: 'PartyPortalService', load: () => import('./PartyPortalService.js').then((m) => m.PartyPortalService) },
   publicRecords: { className: 'PublicCollectionService', load: () => import('./PublicCollectionService.js').then((m) => m.PublicCollectionService) },
   publicBookings: { className: 'PublicBookingService', load: () => import('./PublicBookingService.js').then((m) => m.PublicBookingService) },
   persona: core('PersonaService', PersonaService)

@@ -86,7 +86,7 @@ const lazySdk = (overrides = {}, options = {}) =>
   })
 
 test('registry: every service of the old initialize(), in its order, each loading the class services/index.js exports', async (t) => {
-  t.equal(SERVICE_NAMES.length, 78, '78 services, as initialize() always built')
+  t.equal(SERVICE_NAMES.length, 79, '79 services, as initialize() always built')
   t.deepEqual(SERVICE_NAMES.slice(0, 3), ['auth', 'collab', 'project'], 'build order kept')
   t.equal(SERVICE_NAMES[SERVICE_NAMES.length - 1], 'persona', 'persona still last')
   for (const name of SERVICE_NAMES) {
@@ -123,7 +123,7 @@ test('lazy mode: preloadServices are built by initialize() and read synchronousl
 test('default mode is unchanged: initialize() builds every service; getService is synchronous', async (t) => {
   const sdk = new SDK({ apiUrl: API })
   await sdk.initialize({})
-  t.equal(sdk._services.size, SERVICE_NAMES.length, 'all 78 built')
+  t.equal(sdk._services.size, SERVICE_NAMES.length, 'all 79 built')
   const tickets = sdk.getService('tickets')
   t.notOk(isThenable(tickets), 'getService answers the instance')
   t.ok(tickets instanceof services.TicketService, 'a TicketService')
@@ -346,7 +346,7 @@ test('lazy entry: every export of the main entry except the createXService facto
   const lazy = Object.keys(lazyEntry).sort()
   const onlyFull = full.filter((k) => !lazy.includes(k))
   t.deepEqual(lazy.filter((k) => !full.includes(k)), [], 'nothing extra in the lazy entry')
-  t.ok(onlyFull.length === 74 && onlyFull.every((k) => /^create\w+Service$/.test(k)), 'the difference is the 74 factories')
+  t.ok(onlyFull.length === 75 && onlyFull.every((k) => /^create\w+Service$/.test(k)), 'the difference is the 75 factories')
   t.equal(lazyEntry.default, SDK, 'default export is the SDK class')
   t.equal(fullEntry.default, SDK, 'same class in the main entry')
   t.end()

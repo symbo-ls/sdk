@@ -751,6 +751,22 @@ export class BaseService {
       'listStorefrontCustomerFiles',
       'getStorefrontCustomerFileUrl',
       'deleteStorefrontCustomerFile',
+      // Party portal OUTSIDE methods (PartyPortalService): an explicit
+      // storefront-customer token, never the SDK's platform session. The
+      // staff methods (`*PartyPortal*`) are NOT here: they need the session.
+      'getPortalMe',
+      'listPortalProducts',
+      'getPortalProduct',
+      'listPortalStock',
+      'listPortalSales',
+      'getPortalStatement',
+      'listPortalAgreements',
+      'getPortalAgreement',
+      'acceptPortalAgreement',
+      'listPortalInvoices',
+      'listPortalTransactions',
+      'listPortalChangeRequests',
+      'proposePortalChange',
       // Storefront shopper surface added for the Shaker program (CONTRACT
       // §7): host → identity, kits, CMS, guest/customer orders + status +
       // Keepz test pay, cart, addresses, profile, the natali account reads.
