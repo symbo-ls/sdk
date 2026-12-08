@@ -55,8 +55,18 @@ test('outside: every route, query, body, and the customer header', async (t) => 
       `${BASE}/portal/statement?from=${enc(from)}&to=${enc(to)}`],
     [(s) => s.listPortalAgreements(WS, TOK), 'listPortalAgreements', `${BASE}/portal/agreements`],
     [(s) => s.getPortalAgreement(WS, 'a1', TOK), 'getPortalAgreement', `${BASE}/portal/agreements/a1`],
-    [(s) => s.acceptPortalAgreement(WS, 'a1', TOK, { signerName: 'Nino', signerTitle: 'Director' }),
-      'acceptPortalAgreement', `${BASE}/portal/agreements/a1/accept`, 'POST', { signerName: 'Nino', signerTitle: 'Director' }],
+    [(s) => s.acceptPortalAgreement(WS, 'a1', TOK, {
+      signerName: 'Nino',
+      signerTitle: 'Director',
+      expectUpdatedAt: '2026-12-08T10:00:00.000Z',
+      expectTermsHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    }),
+    'acceptPortalAgreement', `${BASE}/portal/agreements/a1/accept`, 'POST', {
+      signerName: 'Nino',
+      signerTitle: 'Director',
+      expectUpdatedAt: '2026-12-08T10:00:00.000Z',
+      expectTermsHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    }],
     [(s) => s.listPortalInvoices(WS, TOK, { limit: 3, skip: 0 }), 'listPortalInvoices', `${BASE}/portal/invoices?limit=3&skip=0`],
     [(s) => s.listPortalTransactions(WS, TOK), 'listPortalTransactions', `${BASE}/portal/transactions`],
     [(s) => s.listPortalChangeRequests(WS, TOK, { status: 'proposed' }), 'listPortalChangeRequests',
@@ -137,6 +147,7 @@ test('required arguments refuse before any request', (t) => {
     [() => svc.getPortalAgreement(WS, undefined, TOK), /agreementId/],
     [() => svc.acceptPortalAgreement(WS, 'a1', TOK, {}), /signerName/],
     [() => svc.acceptPortalAgreement(WS, 'a1', undefined, { signerName: 'N' }), /customerToken/],
+    [() => svc.acceptPortalAgreement(WS, 'a1', TOK, { signerName: 'N' }), /expectUpdatedAt/],
     [() => svc.proposePortalChange(WS, TOK), /change is required/],
     [() => svc.proposePortalChange(WS, TOK, []), /change is required/],
     [() => svc.proposePortalChange(WS, TOK, { kind: 'party.delete' }), /change\.kind must be one of/],

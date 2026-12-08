@@ -12,9 +12,11 @@ import { BaseService } from './BaseService.js'
 // Two identities, never mixed (the same rule as StorefrontService):
 //
 //   - OUTSIDE methods (`*Portal*`: getPortalMe, listPortalProducts, …) take
-//     the storefront-customer token explicitly (the one
-//     `signInStorefrontCustomerWithOtp` / `loginStorefrontCustomer` answer)
-//     and attach it as a one-off `Authorization` header. They are in
+//     the storefront-customer token explicitly and attach it as a one-off
+//     `Authorization` header. The token must come from an EMAIL CODE sign-in
+//     to the invited address (`signInStorefrontCustomerWithOtp`, or a
+//     `refreshStorefrontCustomerToken` of such a token): a password or
+//     provider session answers 403 `portal_sign_in_required`. They are in
 //     BaseService._requiresInit's no-session set, so the SDK's own signed-in
 //     platform session never rides along.
 //   - STAFF methods (`*PartyPortal*`: settings, access invite/list/revoke,
@@ -26,8 +28,8 @@ import { BaseService } from './BaseService.js'
 // and approve applies exactly the proposed fields.
 //
 // Errors throw with `err.status` and the server body on `err.cause`
-// (`err.cause.error` = `portal_not_found` 404, `no_portal_access` 403,
-// `owner_only` 403, `not_found` 404, `invalid_period` 400,
+// (`err.cause.error` = `portal_not_found` 404, `portal_sign_in_required` 403,
+// `no_portal_access` 403, `owner_only` 403, `not_found` 404, `invalid_period` 400,
 // `field_not_proposable` 400 + `details`, `invalid_status` 409, …).
 //
 // Every path below is a literal template (`${qs(...)}` holes only) so the
@@ -154,17 +156,26 @@ export class PartyPortalService extends BaseService {
     )
   }
 
-  // POST /portal/agreements/:id/accept `{ signerName, signerTitle }` →
-  // `{ agreement }`. Owner only; the agreement must be `sent`.
-  acceptPortalAgreement (workspaceId, agreementId, customerToken, { signerName, signerTitle } = {}) {
+  // POST /portal/agreements/:id/accept → `{ agreement }`. Owner only; the
+  // agreement must be `sent`. The accept is pinned to the version the person
+  // read: pass that agreement's `updatedAt` (required) and its `termsHash`
+  // (from getPortalAgreement / listPortalAgreements). A changed agreement
+  // answers 409 `invalid_status` — read it again, show it, accept again.
+  acceptPortalAgreement (
+    workspaceId,
+    agreementId,
+    customerToken,
+    { signerName, signerTitle, expectUpdatedAt, expectTermsHash } = {}
+  ) {
     _need(workspaceId, 'workspaceId')
     _need(agreementId, 'agreementId')
     const headers = _customer(customerToken)
     _need(signerName, 'signerName')
+    _need(expectUpdatedAt, 'expectUpdatedAt')
     return this._call(
       'acceptPortalAgreement',
       `/storefront/${encodeURIComponent(workspaceId)}/portal/agreements/${encodeURIComponent(agreementId)}/accept`,
-      { method: 'POST', body: { signerName, signerTitle }, headers }
+      { method: 'POST', body: { signerName, signerTitle, expectUpdatedAt, expectTermsHash }, headers }
     )
   }
 
