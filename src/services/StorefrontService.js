@@ -194,12 +194,16 @@ export class StorefrontService extends BaseService {
   }
 
   // POST /core/storefront/:workspaceId/auth/verify-otp
-  verifyStorefrontCustomerOtp (workspaceId, { phone, email, code, purpose } = {}) {
+  // `password` (optional) — the account's current password. The first email
+  // code of an account keeps the password (and its phone) only when the
+  // request carries it; a sign-up flow (register → verify) passes the password
+  // the person just chose. Resolves `{ verified, purpose, passwordCleared }`.
+  verifyStorefrontCustomerOtp (workspaceId, { phone, email, code, purpose, password } = {}) {
     if (!workspaceId) throw new Error('workspaceId is required')
     return this._call(
       'verifyStorefrontCustomerOtp',
       `/storefront/${encodeURIComponent(workspaceId)}/auth/verify-otp`,
-      { method: 'POST', body: { phone, email, code, purpose } }
+      { method: 'POST', body: { phone, email, code, purpose, password } }
     )
   }
 
@@ -324,6 +328,25 @@ export class StorefrontService extends BaseService {
       'refreshStorefrontCustomerToken',
       `/storefront/${encodeURIComponent(workspaceId)}/auth/refresh`,
       { method: 'POST', headers: _customerHeaders(customerToken) }
+    )
+  }
+
+  // POST /core/storefront/:workspaceId/auth/logout
+  // Sign-out on the server: this session's tokens (refreshed ones included)
+  // are refused from now on; other devices stay signed in. `everywhere: true`
+  // ends every session of the account. Drop the token on the client too.
+  // Resolves `{ signedOut: true, everywhere }`.
+  signOutStorefrontCustomer (workspaceId, customerToken, { everywhere } = {}) {
+    if (!workspaceId) throw new Error('workspaceId is required')
+    if (!customerToken) throw new Error('customerToken is required')
+    return this._call(
+      'signOutStorefrontCustomer',
+      `/storefront/${encodeURIComponent(workspaceId)}/auth/logout`,
+      {
+        method: 'POST',
+        body: everywhere === true ? { everywhere: true } : {},
+        headers: _customerHeaders(customerToken)
+      }
     )
   }
 

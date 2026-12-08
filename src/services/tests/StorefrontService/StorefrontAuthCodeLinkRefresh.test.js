@@ -88,13 +88,48 @@ test('refreshStorefrontCustomerToken: POST /auth/refresh with the customer token
   done(t)
 })
 
-test('identity rule + flat exposure for the four new methods', (t) => {
+test('signOutStorefrontCustomer: POST /auth/logout with the customer token; everywhere only when asked', async (t) => {
+  const { svc, call } = makeService()
+  await svc.signOutStorefrontCustomer(WS, TOKEN)
+  const [name, path, opts] = call.firstCall.args
+  t.equal(name, 'signOutStorefrontCustomer')
+  t.equal(path, `/storefront/${WS}/auth/logout`)
+  t.equal(opts.method, 'POST')
+  t.deepEqual(opts.body, {})
+  t.deepEqual(opts.headers, { Authorization: `Bearer ${TOKEN}` })
+  await svc.signOutStorefrontCustomer(WS, TOKEN, { everywhere: true })
+  t.deepEqual(call.secondCall.args[2].body, { everywhere: true })
+  await svc.signOutStorefrontCustomer(WS, TOKEN, { everywhere: 'yes' })
+  t.deepEqual(call.thirdCall.args[2].body, {}, 'only a literal true ends every session')
+  t.throws(() => svc.signOutStorefrontCustomer(WS), /customerToken/)
+  t.throws(() => svc.signOutStorefrontCustomer('', TOKEN), /workspaceId/)
+  done(t)
+})
+
+test('verifyStorefrontCustomerOtp passes the optional current password', async (t) => {
+  const { svc, call } = makeService()
+  await svc.verifyStorefrontCustomerOtp(WS, { email: 'a@example.com', code: '123456', password: 'Str0ng!Pass1' })
+  t.deepEqual(call.firstCall.args[2].body, {
+    phone: undefined,
+    email: 'a@example.com',
+    code: '123456',
+    purpose: undefined,
+    password: 'Str0ng!Pass1'
+  })
+  t.equal(JSON.stringify(call.firstCall.args[2].body).includes('Str0ng'), true)
+  await svc.verifyStorefrontCustomerOtp(WS, { email: 'a@example.com', code: '123456' })
+  t.equal(JSON.stringify(call.secondCall.args[2].body).includes('password'), false, 'no password key on the wire when none')
+  done(t)
+})
+
+test('identity rule + flat exposure for the storefront customer session methods', (t) => {
   const base = new BaseService({})
   for (const m of [
     'signInStorefrontCustomerWithOtp',
     'linkStorefrontCustomerProvider',
     'unlinkStorefrontCustomerProvider',
-    'refreshStorefrontCustomerToken'
+    'refreshStorefrontCustomerToken',
+    'signOutStorefrontCustomer'
   ]) {
     t.equal(base._requiresInit(m), false, `${m} never attaches the platform token`)
     t.equal(SERVICE_METHODS[m], 'storefront', `${m} is flat-exposed`)

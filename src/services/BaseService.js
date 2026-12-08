@@ -737,6 +737,7 @@ export class BaseService {
       'linkStorefrontCustomerProvider',
       'unlinkStorefrontCustomerProvider',
       'refreshStorefrontCustomerToken',
+      'signOutStorefrontCustomer',
       // Sign in with Apple redirect flow: start + one-time ticket exchange.
       'startStorefrontAppleSignIn',
       'exchangeStorefrontAppleTicket',

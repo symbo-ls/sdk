@@ -888,6 +888,7 @@ export const SERVICE_METHODS = {
   linkStorefrontCustomerProvider: 'storefront',
   unlinkStorefrontCustomerProvider: 'storefront',
   refreshStorefrontCustomerToken: 'storefront',
+  signOutStorefrontCustomer: 'storefront',
   // Storefront schema selection (owner|admin, platform-user session).
   getStorefrontSchema: 'storefront',
   setStorefrontSchema: 'storefront',
