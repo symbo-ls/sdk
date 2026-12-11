@@ -75,7 +75,7 @@ test('built ESM keeps each lazy service behind its own import()', (t) => {
   }
   const source = readFileSync(registryPath, 'utf8')
   const dynamic = source.match(/import\(\s*["']\.\/\w+\.js["']\s*\)/g) || []
-  t.equal(dynamic.length, 65, '65 lazy services, each a literal import() a bundler can split')
+  t.equal(dynamic.length, 66, '66 lazy services, each a literal import() a bundler can split')
   t.ok(existsSync(join(ROOT, 'dist/esm/src/lazy.js')), 'dist/esm/src/lazy.js built')
   t.end()
 })

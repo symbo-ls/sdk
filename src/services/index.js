@@ -138,6 +138,9 @@ import { BuildsService } from './BuildsService.js'
 // "storefront catalog read API", NAT-V1-25..30) — peer to ProductService but
 // with NO workspace-membership identity (anonymous shoppers).
 import { StorefrontService } from './StorefrontService.js'
+// Party portal (/core/storefront/:ws/portal/* + /party-portal/*): an outside
+// party's own rows (storefront-customer token) + the staff decisions.
+import { PartyPortalService } from './PartyPortalService.js'
 // Generic opt-in ANONYMOUS records surface (/core/public/*) — list / get /
 // submit / vote on collections whose owner set RecordCollection.public.
 import { PublicCollectionService } from './PublicCollectionService.js'
@@ -293,6 +296,10 @@ export const createBuildsService = (config) =>
 // Public storefront catalog service — see StorefrontService.js header.
 export const createStorefrontService = (config) =>
   createService(StorefrontService, config)
+
+// Party portal service — see PartyPortalService.js header.
+export const createPartyPortalService = (config) =>
+  createService(PartyPortalService, config)
 
 // Public records service — see PublicCollectionService.js header.
 export const createPublicCollectionService = (config) =>
@@ -505,6 +512,7 @@ export {
   RecurrenceService,
   MailService,
   StorefrontService,
+  PartyPortalService,
   PublicCollectionService,
   PublicBookingService
 }

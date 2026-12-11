@@ -194,12 +194,25 @@ export class StorefrontService extends BaseService {
   }
 
   // POST /core/storefront/:workspaceId/auth/verify-otp
-  verifyStorefrontCustomerOtp (workspaceId, { phone, email, code, purpose } = {}) {
+  // PUBLIC — checks the emailed code (codes are checked by `email`; a
+  // `phone` key answers `sms_not_available`). Optional second proof next to
+  // the code, for the first proof of the account's email: `password` (the
+  // current password) or `customerToken` (a signed-in customer session of the
+  // same account, sent as a one-off Authorization header). With one, nothing
+  // ends. Without one the email is proven too, and the sign-in methods set up
+  // before it end at the first sign-in by that email (code / provider / reset)
+  // — so a signed-in page should pass its `customerToken`. The session is
+  // never ended by this call. Resolves `{ verified, purpose }`.
+  verifyStorefrontCustomerOtp (workspaceId, { phone, email, code, purpose, password } = {}, customerToken) {
     if (!workspaceId) throw new Error('workspaceId is required')
     return this._call(
       'verifyStorefrontCustomerOtp',
       `/storefront/${encodeURIComponent(workspaceId)}/auth/verify-otp`,
-      { method: 'POST', body: { phone, email, code, purpose } }
+      {
+        method: 'POST',
+        body: { phone, email, code, purpose, password },
+        headers: _customerHeaders(customerToken)
+      }
     )
   }
 
@@ -324,6 +337,25 @@ export class StorefrontService extends BaseService {
       'refreshStorefrontCustomerToken',
       `/storefront/${encodeURIComponent(workspaceId)}/auth/refresh`,
       { method: 'POST', headers: _customerHeaders(customerToken) }
+    )
+  }
+
+  // POST /core/storefront/:workspaceId/auth/logout
+  // Sign-out on the server: this session's tokens (refreshed ones included)
+  // are refused from now on; other devices stay signed in. `everywhere: true`
+  // ends every session of the account. Drop the token on the client too.
+  // Resolves `{ signedOut: true, everywhere }`.
+  signOutStorefrontCustomer (workspaceId, customerToken, { everywhere } = {}) {
+    if (!workspaceId) throw new Error('workspaceId is required')
+    if (!customerToken) throw new Error('customerToken is required')
+    return this._call(
+      'signOutStorefrontCustomer',
+      `/storefront/${encodeURIComponent(workspaceId)}/auth/logout`,
+      {
+        method: 'POST',
+        body: everywhere === true ? { everywhere: true } : {},
+        headers: _customerHeaders(customerToken)
+      }
     )
   }
 

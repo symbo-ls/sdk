@@ -888,6 +888,7 @@ export const SERVICE_METHODS = {
   linkStorefrontCustomerProvider: 'storefront',
   unlinkStorefrontCustomerProvider: 'storefront',
   refreshStorefrontCustomerToken: 'storefront',
+  signOutStorefrontCustomer: 'storefront',
   // Storefront schema selection (owner|admin, platform-user session).
   getStorefrontSchema: 'storefront',
   setStorefrontSchema: 'storefront',
@@ -939,6 +940,33 @@ export const SERVICE_METHODS = {
   getStorefrontCustomerRecordSettings: 'storefront',
   setStorefrontCustomerRecordSettings: 'storefront',
   getStorefrontCustomerFileStaffUrl: 'storefront',
+
+  // Party portal (PartyPortalService): `*Portal*` = an outside party's own
+  // rows on an explicit storefront-customer token (never the session);
+  // `*PartyPortal*` = staff on the platform session.
+  getPortalMe: 'partyPortal',
+  listPortalProducts: 'partyPortal',
+  getPortalProduct: 'partyPortal',
+  listPortalStock: 'partyPortal',
+  listPortalSales: 'partyPortal',
+  getPortalStatement: 'partyPortal',
+  listPortalAgreements: 'partyPortal',
+  getPortalAgreement: 'partyPortal',
+  acceptPortalAgreement: 'partyPortal',
+  listPortalInvoices: 'partyPortal',
+  listPortalTransactions: 'partyPortal',
+  listPortalChangeRequests: 'partyPortal',
+  proposePortalChange: 'partyPortal',
+  getPartyPortalSettings: 'partyPortal',
+  setPartyPortalSettings: 'partyPortal',
+  listPartyPortalAccess: 'partyPortal',
+  invitePartyPortalAccess: 'partyPortal',
+  revokePartyPortalAccess: 'partyPortal',
+  listPartyPortalChangeRequests: 'partyPortal',
+  approvePartyPortalChangeRequest: 'partyPortal',
+  rejectPartyPortalChangeRequest: 'partyPortal',
+  listPartyPortalSales: 'partyPortal',
+  getPartyPortalStatement: 'partyPortal',
 
   // External company-registry proxy (bellforge D2-1) — authenticated,
   // NOT workspace-scoped; rides the server's provider chain + 1h cache.

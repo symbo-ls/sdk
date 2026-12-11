@@ -82,6 +82,7 @@ export {
   createCalendarService,
   createBuildsService,
   createStorefrontService,
+  createPartyPortalService,
   createPublicCollectionService,
   createPublicBookingService,
   createPersonaService
