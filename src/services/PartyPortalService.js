@@ -271,16 +271,29 @@ export class PartyPortalService extends BaseService {
     )
   }
 
-  // POST /party-portal/access `{ partyId, email, role }` → `{ access,
-  // existing }` — admin+. Idempotent for the same party + email.
-  invitePartyPortalAccess (workspaceId, { partyId, email, role } = {}) {
+  // POST /party-portal/access `{ partyId, email, role, sendEmail, lang }` →
+  // `{ access, existing, email? }` — admin+. Idempotent for the same party +
+  // email. `sendEmail: true` (opt-in) also sends the workspace's BRANDED
+  // invite email to that one address (`lang`: 'en' | 'ka', else the brand's
+  // default), charged to the workspace's credits: `email.status` is 'sent',
+  // 'duplicate' (a retry: nothing sent again) or 'not_sent' (+ `error`). A
+  // refusal known before (402 insufficient_credits, 409
+  // portal_link_not_configured / portal_link_not_verified, 429 rate_limited,
+  // 503 email_price_not_set) throws and writes no access.
+  invitePartyPortalAccess (workspaceId, { partyId, email, role, sendEmail, lang } = {}) {
     _need(workspaceId, 'workspaceId')
     _need(partyId, 'partyId')
     _need(email, 'email')
+    if (sendEmail !== undefined && typeof sendEmail !== 'boolean') {
+      throw new Error('sendEmail must be true or false')
+    }
+    const body = { partyId, email, role }
+    if (sendEmail !== undefined) body.sendEmail = sendEmail
+    if (lang !== undefined && lang !== null) body.lang = lang
     return this._call(
       'invitePartyPortalAccess',
       `/storefront/${encodeURIComponent(workspaceId)}/party-portal/access`,
-      { method: 'POST', body: { partyId, email, role } }
+      { method: 'POST', body }
     )
   }
 
@@ -292,6 +305,67 @@ export class PartyPortalService extends BaseService {
       'revokePartyPortalAccess',
       `/storefront/${encodeURIComponent(workspaceId)}/party-portal/access/${encodeURIComponent(accessId)}/revoke`,
       { method: 'POST' }
+    )
+  }
+
+  // POST /party-portal/access/:id/email `{ template, lang, requestId }` →
+  // `{ duplicate, send }` — admin+. The branded invite again (only when it
+  // was not sent) or a reminder (`template`: 'partyPortalInvite' |
+  // 'partyPortalReminder', default the reminder), ALWAYS to the access
+  // record's own address (there is no recipient argument). Once per access
+  // for the invite; a reminder once per UTC day, or once per `requestId`.
+  // Errors as invitePartyPortalAccess + 409 invalid_status (not invited),
+  // 409 send_in_progress, 502 email_not_sent.
+  sendPartyPortalAccessEmail (workspaceId, accessId, { template, lang, requestId } = {}) {
+    _need(workspaceId, 'workspaceId')
+    _need(accessId, 'accessId')
+    const body = {}
+    if (template !== undefined && template !== null) body.template = template
+    if (lang !== undefined && lang !== null) body.lang = lang
+    if (requestId !== undefined && requestId !== null) body.requestId = requestId
+    return this._call(
+      'sendPartyPortalAccessEmail',
+      `/storefront/${encodeURIComponent(workspaceId)}/party-portal/access/${encodeURIComponent(accessId)}/email`,
+      { method: 'POST', body }
+    )
+  }
+
+  // GET|PUT /settings/email-brand — the workspace's email brand (name,
+  // fromName, replyTo, logoUrl, siteUrl, colors, help, defaultLang,
+  // templates) — owner|admin. PUT replaces the whole brand; 400
+  // `invalid_config` + `details` (colours are #rrggbb, links https, template
+  // text plain with {{workspaceName}} {{partyName}} {{portalUrl}}
+  // {{helpEmail}} {{helpPhone}} only).
+  getWorkspaceEmailBrand (workspaceId) {
+    _need(workspaceId, 'workspaceId')
+    return this._call(
+      'getWorkspaceEmailBrand',
+      `/storefront/${encodeURIComponent(workspaceId)}/settings/email-brand`,
+      { method: 'GET' }
+    )
+  }
+
+  setWorkspaceEmailBrand (workspaceId, brand) {
+    _need(workspaceId, 'workspaceId')
+    if (!brand || typeof brand !== 'object' || Array.isArray(brand)) {
+      throw new Error('brand is required')
+    }
+    return this._call(
+      'setWorkspaceEmailBrand',
+      `/storefront/${encodeURIComponent(workspaceId)}/settings/email-brand`,
+      { method: 'PUT', body: brand }
+    )
+  }
+
+  // GET /email-sends?template&status&from&to&limit → `{ from, to, summary,
+  // sends }` — owner|admin. The branded emails this workspace sent (no
+  // recipients) and the counts per template × status + credits charged.
+  listWorkspaceEmailSends (workspaceId, { template, status, from, to, limit } = {}) {
+    _need(workspaceId, 'workspaceId')
+    return this._call(
+      'listWorkspaceEmailSends',
+      `/storefront/${encodeURIComponent(workspaceId)}/email-sends${qs({ template, status, from, to, limit })}`,
+      { method: 'GET' }
     )
   }
 

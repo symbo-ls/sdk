@@ -967,6 +967,10 @@ export const SERVICE_METHODS = {
   rejectPartyPortalChangeRequest: 'partyPortal',
   listPartyPortalSales: 'partyPortal',
   getPartyPortalStatement: 'partyPortal',
+  sendPartyPortalAccessEmail: 'partyPortal',
+  getWorkspaceEmailBrand: 'partyPortal',
+  setWorkspaceEmailBrand: 'partyPortal',
+  listWorkspaceEmailSends: 'partyPortal',
 
   // External company-registry proxy (bellforge D2-1) — authenticated,
   // NOT workspace-scoped; rides the server's provider chain + 1h cache.

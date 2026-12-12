@@ -26,7 +26,9 @@ const OUTSIDE = [
 const STAFF = [
   'getPartyPortalSettings', 'setPartyPortalSettings', 'listPartyPortalAccess', 'invitePartyPortalAccess',
   'revokePartyPortalAccess', 'listPartyPortalChangeRequests', 'approvePartyPortalChangeRequest',
-  'rejectPartyPortalChangeRequest', 'listPartyPortalSales', 'getPartyPortalStatement'
+  'rejectPartyPortalChangeRequest', 'listPartyPortalSales', 'getPartyPortalStatement',
+  // Branded workspace emails (server domains/workspaceEmail).
+  'sendPartyPortalAccessEmail', 'getWorkspaceEmailBrand', 'setWorkspaceEmailBrand', 'listWorkspaceEmailSends'
 ]
 
 const makeService = () => {
@@ -104,7 +106,21 @@ test('staff: every route, query, body, and no customer header', async (t) => {
       `${BASE}/party-portal/access?partyId=pa&status=active`, 'GET'],
     [(s) => s.invitePartyPortalAccess(WS, { partyId: 'pa', email: 'a@b.ge', role: 'owner' }), 'invitePartyPortalAccess',
       `${BASE}/party-portal/access`, 'POST', { partyId: 'pa', email: 'a@b.ge', role: 'owner' }],
+    [(s) => s.invitePartyPortalAccess(WS, { partyId: 'pa', email: 'a@b.ge', role: 'owner', sendEmail: true, lang: 'ka' }),
+      'invitePartyPortalAccess', `${BASE}/party-portal/access`, 'POST',
+      { partyId: 'pa', email: 'a@b.ge', role: 'owner', sendEmail: true, lang: 'ka' }],
     [(s) => s.revokePartyPortalAccess(WS, 'x1'), 'revokePartyPortalAccess', `${BASE}/party-portal/access/x1/revoke`, 'POST'],
+    [(s) => s.sendPartyPortalAccessEmail(WS, 'x1'), 'sendPartyPortalAccessEmail',
+      `${BASE}/party-portal/access/x1/email`, 'POST', {}],
+    [(s) => s.sendPartyPortalAccessEmail(WS, 'x/1', { template: 'partyPortalReminder', lang: 'ka', requestId: 'r1' }),
+      'sendPartyPortalAccessEmail', `${BASE}/party-portal/access/x%2F1/email`, 'POST',
+      { template: 'partyPortalReminder', lang: 'ka', requestId: 'r1' }],
+    [(s) => s.getWorkspaceEmailBrand(WS), 'getWorkspaceEmailBrand', `${BASE}/settings/email-brand`, 'GET'],
+    [(s) => s.setWorkspaceEmailBrand(WS, { name: 'Shop', colors: { accent: '#e4572e' } }), 'setWorkspaceEmailBrand',
+      `${BASE}/settings/email-brand`, 'PUT', { name: 'Shop', colors: { accent: '#e4572e' } }],
+    [(s) => s.listWorkspaceEmailSends(WS), 'listWorkspaceEmailSends', `${BASE}/email-sends`, 'GET'],
+    [(s) => s.listWorkspaceEmailSends(WS, { template: 'partyPortalInvite', status: 'sent', limit: 20 }),
+      'listWorkspaceEmailSends', `${BASE}/email-sends?template=partyPortalInvite&status=sent&limit=20`, 'GET'],
     [(s) => s.listPartyPortalChangeRequests(WS, { status: 'proposed', partyId: 'pa', limit: 50 }),
       'listPartyPortalChangeRequests', `${BASE}/party-portal/change-requests?status=proposed&partyId=pa&limit=50`, 'GET'],
     [(s) => s.approvePartyPortalChangeRequest(WS, 'c1'), 'approvePartyPortalChangeRequest',
@@ -157,6 +173,12 @@ test('required arguments refuse before any request', (t) => {
     [() => svc.invitePartyPortalAccess(WS, { email: 'a@b.ge' }), /partyId/],
     [() => svc.invitePartyPortalAccess(WS, { partyId: 'pa' }), /email/],
     [() => svc.revokePartyPortalAccess(WS), /accessId/],
+    [() => svc.invitePartyPortalAccess(WS, { partyId: 'pa', email: 'a@b.ge', sendEmail: 'yes' }), /sendEmail/],
+    [() => svc.sendPartyPortalAccessEmail(WS), /accessId/],
+    [() => svc.sendPartyPortalAccessEmail('', 'x1'), /workspaceId/],
+    [() => svc.setWorkspaceEmailBrand(WS), /brand is required/],
+    [() => svc.setWorkspaceEmailBrand(WS, []), /brand is required/],
+    [() => svc.listWorkspaceEmailSends(''), /workspaceId/],
     [() => svc.approvePartyPortalChangeRequest(WS, ''), /changeRequestId/],
     [() => svc.rejectPartyPortalChangeRequest(WS), /changeRequestId/],
     [() => svc.listPartyPortalSales(WS), /partyId/],
@@ -226,6 +248,20 @@ test('wire: a staff write rides the platform session', async (t) => {
   t.equal(init.method, 'POST')
   t.equal(init.headers.Authorization, 'Bearer platform-jwt', 'the session token')
   t.deepEqual(JSON.parse(init.body), { partyId: 'pa', email: 'a@b.ge' }, 'role left out → server default')
+  sandbox.restore()
+  t.end()
+})
+
+test('wire: an invite with sendEmail sends the flag; the email outcome comes back', async (t) => {
+  const svc = realService()
+  const data = { access: { id: 'x1' }, existing: false, email: { status: 'sent', send: { id: 's1' } } }
+  const fetch = sandbox.stub(globalThis, 'fetch').resolves(json(201, { success: true, data }))
+  const out = await svc.invitePartyPortalAccess(WS, { partyId: 'pa', email: 'a@b.ge', sendEmail: true })
+  t.deepEqual(out, data)
+  const [url, init] = fetch.firstCall.args
+  t.equal(url, `https://api.test/core/storefront/${WS}/party-portal/access`)
+  t.deepEqual(JSON.parse(init.body), { partyId: 'pa', email: 'a@b.ge', sendEmail: true }, 'the opt-in reaches the server')
+  t.equal(init.headers.Authorization, 'Bearer platform-jwt', 'the session token')
   sandbox.restore()
   t.end()
 })
