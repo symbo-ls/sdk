@@ -1,5 +1,5 @@
 import { BaseService } from './BaseService.js'
-import { customerBearer } from '../utils/customerToken.js'
+import { customerBearer, orderKeyValue } from '../utils/customerToken.js'
 
 // StorefrontService wraps the main server's PUBLIC, UNAUTHENTICATED
 // /core/storefront/:workspaceId/* routes (tickets/server.md "storefront
@@ -1106,7 +1106,7 @@ export const STOREFRONT_ORDER_KEY_HEADER = 'X-Storefront-Order-Key'
 
 function _orderHeaders (key, customerToken) {
   const headers = { ...(_customerHeaders(customerToken) || {}) }
-  if (key) headers[STOREFRONT_ORDER_KEY_HEADER] = String(key)
+  if (key) headers[STOREFRONT_ORDER_KEY_HEADER] = orderKeyValue(key)
   return Object.keys(headers).length ? headers : undefined
 }
 

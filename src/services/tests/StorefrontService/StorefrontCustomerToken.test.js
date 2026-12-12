@@ -53,12 +53,22 @@ const errorOf = async (fn) => {
   }
 }
 
-const refuses = async (t, label, fn, value) => {
-  const fetch = sandbox.stub(globalThis, 'fetch').resolves(json(200, { success: true, data: {} }))
+// fetch as the platform runs it for headers: the real Headers class checks
+// every value and throws the TypeError that quotes it (Node/undici, browsers).
+// So without the guard the value reaches _request's catch, the wrapped error
+// and the error tracking, and the checks below go red.
+const realHeaderFetch = () =>
+  sandbox.stub(globalThis, 'fetch').callsFake(async (url, init = {}) => {
+    new Headers(init.headers) // eslint-disable-line no-new
+    return json(200, { success: true, data: {} })
+  })
+
+const refuses = async (t, label, fn, value, fixed = FIXED) => {
+  const fetch = realHeaderFetch()
   const tracked = sandbox.spy()
   const error = await errorOf(() => fn(tracked))
   t.ok(error, `${label}: refused`)
-  t.equal(error && error.message, FIXED, `${label}: the fixed message`)
+  t.equal(error && error.message, fixed, `${label}: the fixed message`)
   if (typeof value === 'string' && value.trim()) {
     t.notOk(String(error && error.message).includes(value), `${label}: the message carries no part of the value`)
   }
@@ -111,6 +121,18 @@ test('getStorefrontCustomerMe and the order-key path refuse a malformed token', 
       withTracking(real(StorefrontService), tracked).getStorefrontCustomerMe(WS, value), value)
     await refuses(t, `order status, ${label}`, (tracked) =>
       withTracking(real(StorefrontService), tracked).getStorefrontOrderStatus(WS, 'o1', 'k1', { customerToken: value }), value)
+  }
+  t.end()
+})
+
+const ORDER_FIXED = 'order key must be a key string'
+
+test('the guest order key header refuses a malformed key before any request', async (t) => {
+  for (const [label, value] of BAD) {
+    await refuses(t, `order key, ${label}`, (tracked) =>
+      withTracking(real(StorefrontService), tracked).getStorefrontOrderStatus(WS, 'o1', value), value, ORDER_FIXED)
+    await refuses(t, `order key + token, ${label}`, (tracked) =>
+      withTracking(real(StorefrontService), tracked).getStorefrontOrderStatus(WS, 'o1', value, { customerToken: TOK }), value, ORDER_FIXED)
   }
   t.end()
 })
