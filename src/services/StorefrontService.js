@@ -1,4 +1,5 @@
 import { BaseService } from './BaseService.js'
+import { customerBearer } from '../utils/customerToken.js'
 
 // StorefrontService wraps the main server's PUBLIC, UNAUTHENTICATED
 // /core/storefront/:workspaceId/* routes (tickets/server.md "storefront
@@ -461,7 +462,7 @@ export class StorefrontService extends BaseService {
     return this._call(
       'getStorefrontCustomerMe',
       `/storefront/${encodeURIComponent(workspaceId)}/auth/me`,
-      { headers: { Authorization: `Bearer ${customerToken}` } }
+      { headers: customerBearer(customerToken) }
     )
   }
 
@@ -1092,9 +1093,10 @@ export class StorefrontService extends BaseService {
 }
 
 // A one-off storefront-CUSTOMER Authorization header, or none — never the
-// SDK's platform session (see the class header).
+// SDK's platform session (see the class header). A missing token = no header;
+// a present but malformed one is refused with a fixed message (customerBearer).
 function _customerHeaders (customerToken) {
-  return customerToken ? { Authorization: `Bearer ${customerToken}` } : undefined
+  return customerToken ? customerBearer(customerToken) : undefined
 }
 
 // The guest order's accessKey rides `X-Storefront-Order-Key` (the server

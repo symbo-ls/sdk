@@ -1,4 +1,5 @@
 import { BaseService } from './BaseService.js'
+import { customerBearer } from '../utils/customerToken.js'
 
 // PartyPortalService wraps the server's party portal
 // (`/core/storefront/:workspaceId/portal/*`, `/party-portal/*`,
@@ -54,7 +55,7 @@ const _need = (value, name) => {
 
 const _customer = (customerToken) => {
   _need(customerToken, 'customerToken')
-  return { Authorization: `Bearer ${customerToken}` }
+  return customerBearer(customerToken)
 }
 
 export class PartyPortalService extends BaseService {
