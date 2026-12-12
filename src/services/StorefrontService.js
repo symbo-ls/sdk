@@ -1,4 +1,5 @@
 import { BaseService } from './BaseService.js'
+import { customerBearer } from '../utils/customerToken.js'
 
 // StorefrontService wraps the main server's PUBLIC, UNAUTHENTICATED
 // /core/storefront/:workspaceId/* routes (tickets/server.md "storefront
@@ -194,12 +195,25 @@ export class StorefrontService extends BaseService {
   }
 
   // POST /core/storefront/:workspaceId/auth/verify-otp
-  verifyStorefrontCustomerOtp (workspaceId, { phone, email, code, purpose } = {}) {
+  // PUBLIC — checks the emailed code (codes are checked by `email`; a
+  // `phone` key answers `sms_not_available`). Optional second proof next to
+  // the code, for the first proof of the account's email: `password` (the
+  // current password) or `customerToken` (a signed-in customer session of the
+  // same account, sent as a one-off Authorization header). With one, nothing
+  // ends. Without one the email is proven too, and the sign-in methods set up
+  // before it end at the first sign-in by that email (code / provider / reset)
+  // — so a signed-in page should pass its `customerToken`. The session is
+  // never ended by this call. Resolves `{ verified, purpose }`.
+  verifyStorefrontCustomerOtp (workspaceId, { phone, email, code, purpose, password } = {}, customerToken) {
     if (!workspaceId) throw new Error('workspaceId is required')
     return this._call(
       'verifyStorefrontCustomerOtp',
       `/storefront/${encodeURIComponent(workspaceId)}/auth/verify-otp`,
-      { method: 'POST', body: { phone, email, code, purpose } }
+      {
+        method: 'POST',
+        body: { phone, email, code, purpose, password },
+        headers: _customerHeaders(customerToken)
+      }
     )
   }
 
@@ -327,6 +341,25 @@ export class StorefrontService extends BaseService {
     )
   }
 
+  // POST /core/storefront/:workspaceId/auth/logout
+  // Sign-out on the server: this session's tokens (refreshed ones included)
+  // are refused from now on; other devices stay signed in. `everywhere: true`
+  // ends every session of the account. Drop the token on the client too.
+  // Resolves `{ signedOut: true, everywhere }`.
+  signOutStorefrontCustomer (workspaceId, customerToken, { everywhere } = {}) {
+    if (!workspaceId) throw new Error('workspaceId is required')
+    if (!customerToken) throw new Error('customerToken is required')
+    return this._call(
+      'signOutStorefrontCustomer',
+      `/storefront/${encodeURIComponent(workspaceId)}/auth/logout`,
+      {
+        method: 'POST',
+        body: everywhere === true ? { everywhere: true } : {},
+        headers: _customerHeaders(customerToken)
+      }
+    )
+  }
+
   // POST /core/storefront/:workspaceId/auth/oauth/apple/start
   // PUBLIC — Sign in with Apple in REDIRECT mode (form_post: Apple sends the
   // name/email only this way). `returnUrl` = the shop page that receives the
@@ -429,7 +462,7 @@ export class StorefrontService extends BaseService {
     return this._call(
       'getStorefrontCustomerMe',
       `/storefront/${encodeURIComponent(workspaceId)}/auth/me`,
-      { headers: { Authorization: `Bearer ${customerToken}` } }
+      { headers: customerBearer(customerToken) }
     )
   }
 
@@ -1060,9 +1093,10 @@ export class StorefrontService extends BaseService {
 }
 
 // A one-off storefront-CUSTOMER Authorization header, or none — never the
-// SDK's platform session (see the class header).
+// SDK's platform session (see the class header). A missing token = no header;
+// a present but malformed one is refused with a fixed message (customerBearer).
 function _customerHeaders (customerToken) {
-  return customerToken ? { Authorization: `Bearer ${customerToken}` } : undefined
+  return customerToken ? customerBearer(customerToken) : undefined
 }
 
 // The guest order's accessKey rides `X-Storefront-Order-Key` (the server
