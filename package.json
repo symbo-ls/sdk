@@ -1,6 +1,6 @@
 {
   "name": "@symbo.ls/sdk",
-  "version": "3.14.829",
+  "version": "3.14.830",
   "type": "module",
   "source": "./src/index.js",
   "module": "./dist/esm/src/index.js",
