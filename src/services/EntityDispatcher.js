@@ -381,7 +381,13 @@ const ENTITY_ROUTES = {
   // ─── Auth + identity ───────────────────────────────────────────────────────
   'auth.session': {
     service: 'auth',
-    methods: { list: 'getSession', subscribe: 'onAuthStateChange' }
+    methods: {
+      list: 'getSession',
+      subscribe: 'onAuthStateChange',
+      // R103, no server call: is a session stored in this tab / end it here.
+      isAuthenticated: 'isAuthenticated',
+      clearLocalSession: 'clearLocalSession'
+    }
   },
   'auth.me': {
     service: 'auth',

@@ -66,6 +66,10 @@ export const SERVICE_METHODS = {
   getPermissions: 'auth',
   getSession: 'auth',
   onAuthStateChange: 'auth',
+  // R103: local session state with no server call — is a session stored in
+  // this tab, and end it here (a sign-out whose revoke request hangs).
+  isAuthenticated: 'auth',
+  clearLocalSession: 'auth',
   getTokenDebugInfo: 'auth',
 
   getMyProjectRoleByKey: 'auth',

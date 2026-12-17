@@ -358,7 +358,19 @@ export class AuthService extends BaseService {
     this._clearLocalSession()
   }
 
-  _clearLocalSession() {
+  /**
+   * End the session in THIS tab only, with no server call: clear the stored
+   * tokens (memory and storage, the persona overlay with them), forget the
+   * app-scope session key, drop the session user and emit SIGNED_OUT.
+   * Synchronous, so it works while the network hangs.
+   *
+   * For a sign-out whose revoke request cannot finish in time: without it
+   * the tokens stay in storage and a reload restores the session. It does
+   * NOT revoke the refresh token on the server — `logout()` does that, then
+   * clears the same way. `destroy()` is no substitute: it stops the refresh
+   * timer and leaves the stored tokens in place.
+   */
+  clearLocalSession() {
     if (this._tokenManager) {
       this._tokenManager.clearTokens()
     }
@@ -369,6 +381,11 @@ export class AuthService extends BaseService {
     }
     this._currentUser = null
     this._emitAuth?.('SIGNED_OUT')
+  }
+
+  // logout()'s local half; the body is the public clearLocalSession().
+  _clearLocalSession() {
+    this.clearLocalSession()
   }
 
   async refreshToken(refreshToken) {
