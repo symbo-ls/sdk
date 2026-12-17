@@ -22,7 +22,8 @@ const OUTSIDE = [
   'getPortalMe', 'listPortalProducts', 'getPortalProduct', 'listPortalStock', 'listPortalSales',
   'getPortalStatement', 'listPortalAgreements', 'getPortalAgreement', 'acceptPortalAgreement',
   'listPortalInvoices', 'listPortalTransactions', 'listPortalChangeRequests', 'proposePortalChange',
-  'listPortalContent', 'getPortalContent', 'listPortalColleagues', 'invitePortalColleague', 'revokePortalColleague'
+  'listPortalContent', 'getPortalContent', 'listPortalColleagues', 'invitePortalColleague', 'revokePortalColleague',
+  'acceptPortalInvite', 'declinePortalInvite'
 ]
 const STAFF = [
   'getPartyPortalSettings', 'setPartyPortalSettings', 'listPartyPortalAccess', 'invitePartyPortalAccess',
@@ -85,7 +86,9 @@ test('outside: every route, query, body, and the customer header', async (t) => 
     [(s) => s.listPortalColleagues(WS, TOK), 'listPortalColleagues', `${BASE}/portal/colleagues`],
     [(s) => s.invitePortalColleague(WS, TOK, { email: 'a@b.ge', role: 'owner' }), 'invitePortalColleague',
       `${BASE}/portal/colleagues`, 'POST', { email: 'a@b.ge' }],
-    [(s) => s.revokePortalColleague(WS, 'x/1', TOK), 'revokePortalColleague', `${BASE}/portal/colleagues/x%2F1/revoke`, 'POST']
+    [(s) => s.revokePortalColleague(WS, 'x/1', TOK), 'revokePortalColleague', `${BASE}/portal/colleagues/x%2F1/revoke`, 'POST'],
+    [(s) => s.acceptPortalInvite(WS, 'x/1', TOK), 'acceptPortalInvite', `${BASE}/portal/invites/x%2F1/accept`, 'POST'],
+    [(s) => s.declinePortalInvite(WS, 'x/1', TOK), 'declinePortalInvite', `${BASE}/portal/invites/x%2F1/decline`, 'POST']
   ]
   const seen = new Set()
   for (const [run, name, path, method, body] of cases) {
@@ -204,6 +207,10 @@ test('required arguments refuse before any request', (t) => {
     [() => svc.invitePortalColleague(WS, '', { email: 'a@b.ge' }), /customerToken/],
     [() => svc.revokePortalColleague(WS, '', TOK), /colleagueId/],
     [() => svc.revokePortalColleague(WS, 'x1'), /customerToken/],
+    [() => svc.acceptPortalInvite(WS, '', TOK), /inviteId/],
+    [() => svc.acceptPortalInvite(WS, 'x1'), /customerToken/],
+    [() => svc.declinePortalInvite(WS, '', TOK), /inviteId/],
+    [() => svc.declinePortalInvite(WS, 'x1'), /customerToken/],
     [() => svc.setPartyPortalSettings(WS), /settings is required/],
     [() => svc.setPartyPortalSettings(WS, []), /settings is required/],
     [() => svc.invitePartyPortalAccess(WS, { email: 'a@b.ge' }), /partyId/],

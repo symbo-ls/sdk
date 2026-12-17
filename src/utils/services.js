@@ -967,6 +967,8 @@ export const SERVICE_METHODS = {
   listPortalColleagues: 'partyPortal',
   invitePortalColleague: 'partyPortal',
   revokePortalColleague: 'partyPortal',
+  acceptPortalInvite: 'partyPortal',
+  declinePortalInvite: 'partyPortal',
   getPartyPortalSettings: 'partyPortal',
   setPartyPortalSettings: 'partyPortal',
   listPartyPortalAccess: 'partyPortal',

@@ -30,7 +30,7 @@ import { customerBearer } from '../utils/customerToken.js'
 //
 // Errors throw with `err.status` and the server body on `err.cause`
 // (`err.cause.error` = `portal_not_found` 404, `portal_sign_in_required` 403,
-// `no_portal_access` 403, `owner_only` 403, `not_found` 404, `invalid_period` 400,
+// `no_portal_access` 403, `invite_pending` 403 + `err.cause.invite`, `owner_only` 403, `not_found` 404, `invalid_period` 400,
 // `field_not_proposable` 400 + `details`, `invalid_status` 409, `cannot_invite`
 // 409, `colleague_limit` 409, …).
 //
@@ -282,9 +282,10 @@ export class PartyPortalService extends BaseService {
   }
 
   // POST /portal/colleagues `{ email }` → 201 `{ colleague, existing }`. The
-  // colleague joins the caller's own company as a `member` and activates at
-  // their first email-code sign-in; no email is sent. 409 `cannot_invite`
-  // (the address cannot join), 409 `colleague_limit`.
+  // colleague joins the caller's own company as a `member` when they accept the
+  // invite after an email-code sign-in (acceptPortalInvite; an invite without an
+  // answer ends after 14 days); no email is sent. 409 `cannot_invite` (the
+  // address cannot join), 409 `colleague_limit`.
   invitePortalColleague (workspaceId, customerToken, { email } = {}) {
     _need(workspaceId, 'workspaceId')
     const headers = _customer(customerToken)
@@ -305,6 +306,32 @@ export class PartyPortalService extends BaseService {
     return this._call(
       'revokePortalColleague',
       `/storefront/${encodeURIComponent(workspaceId)}/portal/colleagues/${encodeURIComponent(colleagueId)}/revoke`,
+      { method: 'POST', headers }
+    )
+  }
+
+  // While an owner's invite waits for the signed-in person, every portal read
+  // answers 403 `invite_pending` with `err.cause.invite` = `{ id, company,
+  // invitedBy, invitedAt }`. These two answer it → `{ id, accepted }`; 404
+  // `not_found` for an invite that is not this person's, ended or too old.
+  acceptPortalInvite (workspaceId, inviteId, customerToken) {
+    _need(workspaceId, 'workspaceId')
+    _need(inviteId, 'inviteId')
+    const headers = _customer(customerToken)
+    return this._call(
+      'acceptPortalInvite',
+      `/storefront/${encodeURIComponent(workspaceId)}/portal/invites/${encodeURIComponent(inviteId)}/accept`,
+      { method: 'POST', headers }
+    )
+  }
+
+  declinePortalInvite (workspaceId, inviteId, customerToken) {
+    _need(workspaceId, 'workspaceId')
+    _need(inviteId, 'inviteId')
+    const headers = _customer(customerToken)
+    return this._call(
+      'declinePortalInvite',
+      `/storefront/${encodeURIComponent(workspaceId)}/portal/invites/${encodeURIComponent(inviteId)}/decline`,
       { method: 'POST', headers }
     )
   }
