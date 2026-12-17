@@ -176,7 +176,6 @@ const PRE_EXISTING_DRIFT = new Set([
   'AuthService:getCurrentUser',
   'AuthService:getMyProjectRole',
   'AuthService:hasValidTokens',
-  'AuthService:isAuthenticated',
   'AuthService:loginWithValidation',
   'AuthService:registerWithValidation',
   'AuthService:setPluginSession',
@@ -315,6 +314,26 @@ test('SERVICE_METHODS audit — every map entry resolves to a real method on the
     t.fail(`SERVICE_METHODS has ${orphans.length} orphan entry/entries:\n${lines.join('\n')}`)
   } else {
     t.pass(`Every SERVICE_METHODS entry (${Object.keys(SERVICE_METHODS).length} total) resolves to a real method`)
+  }
+  t.end()
+})
+
+// R103: a session restore reads these two from the auth service first and
+// the SDK root second. isAuthenticated stood on PRE_EXISTING_DRIFT (no root
+// proxy) and the local session clear had no public form at all. Pinned by
+// name, so neither can go back onto the drift list or the allowlist and pass
+// the general audit above.
+test('SERVICE_METHODS audit — isAuthenticated and clearLocalSession are flat-exposed on auth (R103)', t => {
+  const authMethods = _classPublicMethodNames(AuthService)
+  for (const method of ['isAuthenticated', 'clearLocalSession']) {
+    t.ok(authMethods.has(method), `AuthService has a public ${method}()`)
+    t.equal(SERVICE_METHODS[method], 'auth', `SERVICE_METHODS.${method} maps to 'auth'`)
+    t.notOk(PRE_EXISTING_DRIFT.has(`AuthService:${method}`), `AuthService:${method} is not on the drift list`)
+    t.notOk(
+      INTENTIONALLY_NOT_FLAT_EXPOSED.has(method) ||
+        INTENTIONALLY_NOT_FLAT_EXPOSED.has(`AuthService:${method}`),
+      `AuthService:${method} is not on the allowlist`
+    )
   }
   t.end()
 })
