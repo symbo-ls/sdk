@@ -230,6 +230,45 @@ test('a sign-in made after clearLocalSession() survives the late logout() answer
   t.end()
 })
 
+// The fence is per CALL (a count taken when each logout() starts), never a
+// time window: a logout() that starts AFTER the new sign-in is a new sign-out
+// of the new session, so it clears it and emits its own SIGNED_OUT, even while
+// the older logout() is still out.
+test('CONTROL — a logout() that starts after the new sign-in clears that session, one SIGNED_OUT', async t => {
+  await withTabStorage(async () => {
+    await withDeferredFetch(async ({ calls, answer }) => {
+      const { svc, tm } = makeService()
+      let signedOut = 0
+      const off = svc.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') signedOut++ })
+      const first = svc.logout().catch((e) => e)
+      await until(() => calls.length === 1)
+      svc.clearLocalSession()
+      t.equal(signedOut, 1, 'the local clear: one SIGNED_OUT')
+      tm.setTokens({ access_token: 'fixture-access-new', refresh_token: 'fixture-refresh-new', expires_in: 3600 })
+      svc._currentUser = { id: 'fixture-user-new' }
+
+      const second = svc.logout().catch((e) => e)
+      await until(() => calls.length === 2)
+      t.equal(calls.length, 2, 'the second logout request is out')
+      t.equal(JSON.parse(calls[1].init.body).refreshToken, 'fixture-refresh-new', 'it revokes the NEW session')
+
+      answer(logoutOk())
+      await first
+      t.equal(tm.tokens.accessToken, 'fixture-access-new', 'the first logout settling leaves the new session')
+      t.equal(signedOut, 1, 'and emits nothing')
+
+      answer(logoutOk())
+      await second
+      t.equal(tm.tokens.accessToken, null, 'the second logout clears the new session')
+      t.equal(tm.storage.getItem('symbols_refresh_token'), null, 'its refresh token is gone from storage')
+      t.equal(svc._currentUser, null, 'its session user is dropped')
+      t.equal(signedOut, 2, 'exactly one SIGNED_OUT for the second sign-out')
+      off()
+    })
+  })
+  t.end()
+})
+
 test('CONTROL — logout() with no local clear in between still clears and emits once', async t => {
   await withTabStorage(async () => {
     await withDeferredFetch(async ({ calls, answer }) => {

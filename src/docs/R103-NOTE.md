@@ -1,0 +1,5 @@
+# R103 note — local session clear (`clearLocalSession`, `isAuthenticated`)
+
+- `auth.clearLocalSession()` (also `sdk.clearLocalSession()` and `sdk.execute('auth.session', 'clearLocalSession')`): no server call; clears this origin's stored session (memory, storage, the persona overlay, the cross-app bridge copy), forgets the app-scope key, drops the session user, emits `SIGNED_OUT` once. A refresh or session re-ask still out for that session is dropped when it answers.
+- One `SIGNED_OUT` per sign-out: a `logout()` whose request settles after a `clearLocalSession()` of the same sign-out does not clear or emit again. The fence is per call (a count taken when each `logout()` starts): a `logout()` started after a new sign-in clears that session.
+- Scope is the same tab only. Other open tabs of the origin keep their session in memory; only the server revoke in `logout()` stops their copies, so a caller lets the `logout()` request run on after the local clear. Cross-tab clear (other tabs drop their in-memory session on the storage event) is a later small unit after this release, not this round.
