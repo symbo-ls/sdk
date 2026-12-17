@@ -26,7 +26,8 @@ const OUTSIDE = [
 const STAFF = [
   'getPartyPortalSettings', 'setPartyPortalSettings', 'listPartyPortalAccess', 'invitePartyPortalAccess',
   'revokePartyPortalAccess', 'listPartyPortalChangeRequests', 'approvePartyPortalChangeRequest',
-  'rejectPartyPortalChangeRequest', 'listPartyPortalSales', 'getPartyPortalStatement'
+  'rejectPartyPortalChangeRequest', 'listPartyPortalSales', 'getPartyPortalStatement',
+  'sendPartyPortalAccessEmail', 'listPartyPortalEmailSends', 'getPartyPortalEmailBrand', 'setPartyPortalEmailBrand'
 ]
 
 const makeService = () => {
@@ -104,6 +105,31 @@ test('staff: every route, query, body, and no customer header', async (t) => {
       `${BASE}/party-portal/access?partyId=pa&status=active`, 'GET'],
     [(s) => s.invitePartyPortalAccess(WS, { partyId: 'pa', email: 'a@b.ge', role: 'owner' }), 'invitePartyPortalAccess',
       `${BASE}/party-portal/access`, 'POST', { partyId: 'pa', email: 'a@b.ge', role: 'owner' }],
+    [(s) => s.invitePartyPortalAccess(WS, { partyId: 'pa', email: '<email>', role: 'member', sendEmail: true, lang: 'ka' }),
+      'invitePartyPortalAccess', `${BASE}/party-portal/access`, 'POST',
+      { partyId: 'pa', email: '<email>', role: 'member', sendEmail: true, lang: 'ka' }],
+    [(s) => s.invitePartyPortalAccess(WS, { partyId: 'pa', email: '<email>', role: 'member', sendEmail: false }),
+      'invitePartyPortalAccess', `${BASE}/party-portal/access`, 'POST',
+      { partyId: 'pa', email: '<email>', role: 'member', sendEmail: false }],
+    [(s) => s.invitePartyPortalAccess(WS, { partyId: 'pa', email: '<email>', role: 'member', lang: 'en' }),
+      'invitePartyPortalAccess', `${BASE}/party-portal/access`, 'POST',
+      { partyId: 'pa', email: '<email>', role: 'member', lang: 'en' }],
+    [(s) => s.sendPartyPortalAccessEmail(WS, 'id/1'), 'sendPartyPortalAccessEmail',
+      `${BASE}/party-portal/access/id%2F1/email`, 'POST', {}],
+    [(s) => s.sendPartyPortalAccessEmail(WS, 'x', { template: 'partyPortalInvite', lang: 'ka', requestId: 'r', email: '<email>' }),
+      'sendPartyPortalAccessEmail', `${BASE}/party-portal/access/x/email`, 'POST',
+      { template: 'partyPortalInvite', lang: 'ka', requestId: 'r' }],
+    [(s) => s.sendPartyPortalAccessEmail(WS, 'x', { template: 'partyPortalReminder', lang: 'en' }),
+      'sendPartyPortalAccessEmail', `${BASE}/party-portal/access/x/email`, 'POST',
+      { template: 'partyPortalReminder', lang: 'en' }],
+    [(s) => s.listPartyPortalEmailSends(WS), 'listPartyPortalEmailSends', `${BASE}/email-sends`, 'GET'],
+    [(s) => s.listPartyPortalEmailSends(WS, {
+      template: 'partyPortalInvite', status: 'sent', from: '2026-11-01T00:00:00Z', to: '2026-12-01', limit: 10
+    }), 'listPartyPortalEmailSends',
+    `${BASE}/email-sends?template=partyPortalInvite&status=sent&from=2026-11-01T00%3A00%3A00Z&to=2026-12-01&limit=10`, 'GET'],
+    [(s) => s.getPartyPortalEmailBrand('w/s'), 'getPartyPortalEmailBrand', '/storefront/w%2Fs/settings/email-brand', 'GET'],
+    [(s) => s.setPartyPortalEmailBrand(WS, { name: 'Example' }), 'setPartyPortalEmailBrand',
+      `${BASE}/settings/email-brand`, 'PUT', { name: 'Example' }],
     [(s) => s.revokePartyPortalAccess(WS, 'x1'), 'revokePartyPortalAccess', `${BASE}/party-portal/access/x1/revoke`, 'POST'],
     [(s) => s.listPartyPortalChangeRequests(WS, { status: 'proposed', partyId: 'pa', limit: 50 }),
       'listPartyPortalChangeRequests', `${BASE}/party-portal/change-requests?status=proposed&partyId=pa&limit=50`, 'GET'],
@@ -138,6 +164,14 @@ test('staff: every route, query, body, and no customer header', async (t) => {
 test('required arguments refuse before any request', (t) => {
   const { svc, call } = makeService()
   const refuse = [
+    [() => svc.invitePartyPortalAccess(WS, { partyId: 'pa', email: '<email>', sendEmail: 'true' }), /sendEmail/],
+    [() => svc.invitePartyPortalAccess(WS, { partyId: 'pa', email: '<email>', lang: false }), /lang/],
+    [() => svc.sendPartyPortalAccessEmail('', 'id'), /workspaceId/],
+    [() => svc.sendPartyPortalAccessEmail(WS, ''), /accessId/],
+    [() => svc.listPartyPortalEmailSends(''), /workspaceId/],
+    [() => svc.getPartyPortalEmailBrand(''), /workspaceId/],
+    [() => svc.setPartyPortalEmailBrand('', {}), /workspaceId/],
+    [() => svc.setPartyPortalEmailBrand(WS), /brand/],
     [() => svc.getPortalMe(WS), /customerToken/],
     [() => svc.getPortalMe('', TOK), /workspaceId/],
     [() => svc.listPortalProducts(WS, null), /customerToken/],
