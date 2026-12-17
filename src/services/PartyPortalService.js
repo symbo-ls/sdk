@@ -31,7 +31,8 @@ import { customerBearer } from '../utils/customerToken.js'
 // Errors throw with `err.status` and the server body on `err.cause`
 // (`err.cause.error` = `portal_not_found` 404, `portal_sign_in_required` 403,
 // `no_portal_access` 403, `owner_only` 403, `not_found` 404, `invalid_period` 400,
-// `field_not_proposable` 400 + `details`, `invalid_status` 409, …).
+// `field_not_proposable` 400 + `details`, `invalid_status` 409, `cannot_invite`
+// 409, `colleague_limit` 409, …).
 //
 // Every path below is a literal template (`${qs(...)}` holes only) so the
 // server route-drift analyzer reads it.
@@ -233,6 +234,78 @@ export class PartyPortalService extends BaseService {
       'proposePortalChange',
       `/storefront/${encodeURIComponent(workspaceId)}/portal/change-requests`,
       { method: 'POST', body: change, headers }
+    )
+  }
+
+  // GET /portal/content/:name?limit&skip → `{ items, total, limit, skip }`,
+  // the newest first. `name` is one of `permissions.content` (getPortalMe):
+  // the members-only lists the workspace declares in its party portal
+  // settings. An item is `{ id, data, createdAt, updatedAt }`; `data` holds
+  // the declared fields only. A name the workspace does not declare is 404.
+  listPortalContent (workspaceId, name, customerToken, { limit, skip } = {}) {
+    _need(workspaceId, 'workspaceId')
+    _need(name, 'name')
+    const headers = _customer(customerToken)
+    return this._call(
+      'listPortalContent',
+      `/storefront/${encodeURIComponent(workspaceId)}/portal/content/${encodeURIComponent(name)}${qs({ limit, skip })}`,
+      { headers }
+    )
+  }
+
+  // GET /portal/content/:name/:id → `{ item }`. A row that is not published,
+  // or that is for another company or role, is 404 like a missing one.
+  getPortalContent (workspaceId, name, contentId, customerToken) {
+    _need(workspaceId, 'workspaceId')
+    _need(name, 'name')
+    _need(contentId, 'contentId')
+    const headers = _customer(customerToken)
+    return this._call(
+      'getPortalContent',
+      `/storefront/${encodeURIComponent(workspaceId)}/portal/content/${encodeURIComponent(name)}/${encodeURIComponent(contentId)}`,
+      { headers }
+    )
+  }
+
+  // GET /portal/colleagues → `{ colleagues, max }`: the people of the
+  // caller's own company. Owner only, and only where the workspace lets
+  // companies manage their people (`permissions.manageColleagues`; else 403
+  // `owner_only` / `colleagues_disabled`).
+  listPortalColleagues (workspaceId, customerToken) {
+    _need(workspaceId, 'workspaceId')
+    const headers = _customer(customerToken)
+    return this._call(
+      'listPortalColleagues',
+      `/storefront/${encodeURIComponent(workspaceId)}/portal/colleagues`,
+      { headers }
+    )
+  }
+
+  // POST /portal/colleagues `{ email }` → 201 `{ colleague, existing }`. The
+  // colleague joins the caller's own company as a `member` and activates at
+  // their first email-code sign-in; no email is sent. 409 `cannot_invite`
+  // (the address cannot join), 409 `colleague_limit`.
+  invitePortalColleague (workspaceId, customerToken, { email } = {}) {
+    _need(workspaceId, 'workspaceId')
+    const headers = _customer(customerToken)
+    _need(email, 'email')
+    return this._call(
+      'invitePortalColleague',
+      `/storefront/${encodeURIComponent(workspaceId)}/portal/colleagues`,
+      { method: 'POST', body: { email }, headers }
+    )
+  }
+
+  // POST /portal/colleagues/:id/revoke → `{ colleague }`: ends a member of
+  // the caller's own company (never an owner, never the caller).
+  revokePortalColleague (workspaceId, colleagueId, customerToken) {
+    _need(workspaceId, 'workspaceId')
+    _need(colleagueId, 'colleagueId')
+    const headers = _customer(customerToken)
+    return this._call(
+      'revokePortalColleague',
+      `/storefront/${encodeURIComponent(workspaceId)}/portal/colleagues/${encodeURIComponent(colleagueId)}/revoke`,
+      { method: 'POST', headers }
     )
   }
 

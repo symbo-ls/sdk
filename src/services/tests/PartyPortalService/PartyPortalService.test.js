@@ -21,7 +21,8 @@ const BASE = `/storefront/${WS}`
 const OUTSIDE = [
   'getPortalMe', 'listPortalProducts', 'getPortalProduct', 'listPortalStock', 'listPortalSales',
   'getPortalStatement', 'listPortalAgreements', 'getPortalAgreement', 'acceptPortalAgreement',
-  'listPortalInvoices', 'listPortalTransactions', 'listPortalChangeRequests', 'proposePortalChange'
+  'listPortalInvoices', 'listPortalTransactions', 'listPortalChangeRequests', 'proposePortalChange',
+  'listPortalContent', 'getPortalContent', 'listPortalColleagues', 'invitePortalColleague', 'revokePortalColleague'
 ]
 const STAFF = [
   'getPartyPortalSettings', 'setPartyPortalSettings', 'listPartyPortalAccess', 'invitePartyPortalAccess',
@@ -76,7 +77,15 @@ test('outside: every route, query, body, and the customer header', async (t) => 
       'proposePortalChange', `${BASE}/portal/change-requests`, 'POST',
       { kind: 'product.update', productId: 'p1', fields: { price: 12 }, note: 'n' }],
     [(s) => s.proposePortalChange(WS, TOK, { kind: 'stock.set', productId: 'p1', quantityOnHand: 0 }),
-      'proposePortalChange', `${BASE}/portal/change-requests`, 'POST', { kind: 'stock.set', productId: 'p1', quantityOnHand: 0 }]
+      'proposePortalChange', `${BASE}/portal/change-requests`, 'POST', { kind: 'stock.set', productId: 'p1', quantityOnHand: 0 }],
+    [(s) => s.listPortalContent(WS, 'announcement', TOK), 'listPortalContent', `${BASE}/portal/content/announcement`],
+    [(s) => s.listPortalContent(WS, 'a/b', TOK, { limit: 50, skip: 100 }), 'listPortalContent',
+      `${BASE}/portal/content/a%2Fb?limit=50&skip=100`],
+    [(s) => s.getPortalContent(WS, 'announcement', 'c/1', TOK), 'getPortalContent', `${BASE}/portal/content/announcement/c%2F1`],
+    [(s) => s.listPortalColleagues(WS, TOK), 'listPortalColleagues', `${BASE}/portal/colleagues`],
+    [(s) => s.invitePortalColleague(WS, TOK, { email: 'a@b.ge', role: 'owner' }), 'invitePortalColleague',
+      `${BASE}/portal/colleagues`, 'POST', { email: 'a@b.ge' }],
+    [(s) => s.revokePortalColleague(WS, 'x/1', TOK), 'revokePortalColleague', `${BASE}/portal/colleagues/x%2F1/revoke`, 'POST']
   ]
   const seen = new Set()
   for (const [run, name, path, method, body] of cases) {
@@ -186,6 +195,15 @@ test('required arguments refuse before any request', (t) => {
     [() => svc.proposePortalChange(WS, TOK, []), /change is required/],
     [() => svc.proposePortalChange(WS, TOK, { kind: 'party.delete' }), /change\.kind must be one of/],
     [() => svc.proposePortalChange(WS, '', { kind: 'product.create', fields: {} }), /customerToken/],
+    [() => svc.listPortalContent(WS, '', TOK), /name is required/],
+    [() => svc.listPortalContent(WS, 'announcement'), /customerToken/],
+    [() => svc.getPortalContent(WS, 'announcement', '', TOK), /contentId/],
+    [() => svc.getPortalContent(WS, 'announcement', 'c1'), /customerToken/],
+    [() => svc.listPortalColleagues(WS), /customerToken/],
+    [() => svc.invitePortalColleague(WS, TOK), /email/],
+    [() => svc.invitePortalColleague(WS, '', { email: 'a@b.ge' }), /customerToken/],
+    [() => svc.revokePortalColleague(WS, '', TOK), /colleagueId/],
+    [() => svc.revokePortalColleague(WS, 'x1'), /customerToken/],
     [() => svc.setPartyPortalSettings(WS), /settings is required/],
     [() => svc.setPartyPortalSettings(WS, []), /settings is required/],
     [() => svc.invitePartyPortalAccess(WS, { email: 'a@b.ge' }), /partyId/],

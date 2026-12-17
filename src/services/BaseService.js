@@ -768,6 +768,11 @@ export class BaseService {
       'listPortalTransactions',
       'listPortalChangeRequests',
       'proposePortalChange',
+      'listPortalContent',
+      'getPortalContent',
+      'listPortalColleagues',
+      'invitePortalColleague',
+      'revokePortalColleague',
       // Storefront shopper surface added for the Shaker program (CONTRACT
       // §7): host → identity, kits, CMS, guest/customer orders + status +
       // Keepz test pay, cart, addresses, profile, the natali account reads.
