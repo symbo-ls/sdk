@@ -130,6 +130,18 @@ export class TokenManager {
   }
 
   /**
+   * Keys of the access-token COPY the cross-app bridge helper writes beside
+   * the session (crossAppAuth.js DEFAULT_TOKEN_KEYS). Nothing here reads or
+   * writes them, so they are not storageKeys; clearTokens() removes them.
+   */
+  get bridgeCopyKeys () {
+    return [
+      `${this.config.storagePrefix}bridge_access_token`,
+      `${this.config.storagePrefix}bridge_expires_at`
+    ]
+  }
+
+  /**
    * Storage key for the per-tab persona overlay. Deliberately NOT one of
    * `storageKeys` — nothing that walks that map may touch the overlay.
    */
@@ -1105,6 +1117,15 @@ export class TokenManager {
     })
     // An app-scoped session ends here; the next session uses shared storage.
     if (this._appSession) this._dropAppSession()
+
+    // The access-token COPY the cross-app bridge helper keeps beside the
+    // session (crossAppAuth.js, hydrateAuthFromIframeBridge): a bearer token
+    // too, so a sign-out removes it (R103 MED-2). From the shared storage,
+    // where the helper writes it.
+    const shared = this.storage
+    this.bridgeCopyKeys.forEach(key => {
+      shared.removeItem(key)
+    })
 
     // Clear scheduled refresh
     if (this.refreshTimeout) {

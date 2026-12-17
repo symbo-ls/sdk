@@ -41,6 +41,10 @@ export class TokenManager {
         expiresIn: string;
     };
     /**
+     * Keys of the cross-app bridge access-token copy; clearTokens() removes them.
+     */
+    get bridgeCopyKeys(): string[];
+    /**
      * Get storage instance based on configuration
      */
     get storage(): any;
