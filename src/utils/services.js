@@ -879,14 +879,16 @@ export const SERVICE_METHODS = {
   resetStorefrontCustomerPassword: 'storefront',
   getStorefrontCustomerMe: 'storefront',
   // Social sign-in (Google / Apple / Facebook) — providers read + token
-  // exchange are public; setStorefrontAuthProviders is an owner|admin write
-  // on the SDK's own platform-user session.
+  // exchange are public; setStorefrontAuthProviders (and its twin
+  // setStorefrontIdentityCheck, the identity-check provider + write-only
+  // secret) is an owner|admin write on the SDK's own platform-user session.
   getStorefrontAuthProviders: 'storefront',
   signInStorefrontCustomerWithOAuth: 'storefront',
   // Sign in with Apple, redirect (form_post) flow — public.
   startStorefrontAppleSignIn: 'storefront',
   exchangeStorefrontAppleTicket: 'storefront',
   setStorefrontAuthProviders: 'storefront',
+  setStorefrontIdentityCheck: 'storefront',
   // Passwordless code sign-in (public), provider link/unlink + token refresh
   // (explicit storefront-customer token, never the platform session).
   signInStorefrontCustomerWithOtp: 'storefront',

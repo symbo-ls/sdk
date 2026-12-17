@@ -52,6 +52,9 @@ const qs = (params) => {
 
 const STOREFRONT_PROVIDERS = ['google', 'apple', 'facebook']
 
+// The only keys setStorefrontIdentityCheck sends (the server 400s any other).
+const IDENTITY_CHECK_FIELDS = ['provider', 'secret']
+
 export class StorefrontService extends BaseService {
   // GET /core/storefront/:workspaceId/products?category=&limit=&page=
   // PUBLIC — published products only, computed sellable (warehouse,
@@ -422,6 +425,36 @@ export class StorefrontService extends BaseService {
     )
   }
 
+  // PUT /core/storefront/:workspaceId/settings/identity-check
+  // AUTHENTICATED as the signed-in PLATFORM user (workspace owner|admin) —
+  // the twin of setStorefrontAuthProviders, same session rule. Body is
+  // EXACTLY `{ provider, secret? }`: `provider` = one key of the answer's
+  // `available` list, or `null` to turn the check off. `secret` rides only
+  // when the caller gives the key (`null` clears it); it is write-only —
+  // stored in the server's secret manager, never returned, never logged
+  // here. Any other key is refused before a request (the server 400s one
+  // too). Resolves `{ provider, enabled, secretSet, secretUpdatedAt,
+  // available }`. 503 `secrets_not_configured` when the server has no secret
+  // manager; a server without the route answers a plain 404 error.
+  setStorefrontIdentityCheck (workspaceId, config = {}) {
+    this._requireReady('setStorefrontIdentityCheck')
+    if (!workspaceId) throw new Error('workspaceId is required')
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+      throw new Error('config must be an object: { provider, secret? }')
+    }
+    const unknown = Object.keys(config).filter((k) => !IDENTITY_CHECK_FIELDS.includes(k))
+    if (unknown.length) {
+      throw new Error(`unknown field(s): ${unknown.join(', ')} — allowed: provider, secret`)
+    }
+    const body = { provider: config.provider }
+    if (Object.prototype.hasOwnProperty.call(config, 'secret')) body.secret = config.secret
+    return this._call(
+      'setStorefrontIdentityCheck',
+      `/storefront/${encodeURIComponent(workspaceId)}/settings/identity-check`,
+      { method: 'PUT', body }
+    )
+  }
+
   // GET /core/storefront/:workspaceId/settings/schema
   // AUTHENTICATED platform user (workspace owner|admin). Which record
   // collections this storefront uses: `{ setting, preset, collections,
@@ -477,7 +510,7 @@ export class StorefrontService extends BaseService {
   // token, where one applies, is passed explicitly and attached as a one-off
   // `Authorization` header. The four `settings/*` methods are the exception:
   // owner|admin writes on the platform-user session (like
-  // setStorefrontAuthProviders).
+  // setStorefrontAuthProviders / setStorefrontIdentityCheck).
   //
   // Argument order: required arguments, then the customer token (when the
   // route requires one), then an optional options object.

@@ -727,8 +727,9 @@ export class BaseService {
       'getStorefrontCustomerMe',
       // Storefront customer SOCIAL sign-in — public provider list + the
       // token-exchange POST; same anonymous-visitor surface as login. (The
-      // owner-side `setStorefrontAuthProviders` is deliberately NOT here: it
-      // is a platform-user write and needs the session's bearer token.)
+      // owner-side `setStorefrontAuthProviders` and its twin
+      // `setStorefrontIdentityCheck` are deliberately NOT here: they are
+      // platform-user writes and need the session's bearer token.)
       'getStorefrontAuthProviders',
       'signInStorefrontCustomerWithOAuth',
       // Code sign-in is anonymous; link/unlink/refresh carry an explicit

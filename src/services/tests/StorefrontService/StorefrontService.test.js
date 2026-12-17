@@ -2,6 +2,8 @@ import test from 'tape'
 import sinon from 'sinon'
 import { StorefrontService } from '../../StorefrontService.js'
 import { BaseService } from '../../BaseService.js'
+import { SERVICE_METHODS } from '../../../utils/services.js'
+import { setDebug } from '../../../utils/logger.js'
 
 const sandbox = sinon.createSandbox()
 const makeService = () => {
@@ -395,6 +397,231 @@ test('BaseService._requiresInit: social sign-in is anonymous; the owner config w
   t.equal(svc._requiresInit('getStorefrontAuthProviders'), false)
   t.equal(svc._requiresInit('signInStorefrontCustomerWithOAuth'), false)
   t.equal(svc._requiresInit('setStorefrontAuthProviders'), true, 'rides the platform-user session')
+  t.end()
+})
+
+// ── identity check (owner|admin) — twin of setStorefrontAuthProviders ──────
+//
+// PUT /core/storefront/:workspaceId/settings/identity-check. Body is EXACTLY
+// `{ provider, secret? }`: `secret` rides only when the caller gives the key,
+// any other key is refused before a request. `secret` is write-only: it never
+// reaches a log line, a console call, an error message or the error tracker.
+
+const IDENTITY_PATH = '/storefront/ws1/settings/identity-check'
+// A marker value, not a real credential: the leak checks grep for it.
+const IDENTITY_SECRET = 'idc-secret-marker-7f3a9c'
+
+test('setStorefrontIdentityCheck PUTs { provider, secret } to /settings/identity-check', async t => {
+  const svc = makeService()
+  const stub = sandbox.stub(svc, '_call').resolves({})
+  await svc.setStorefrontIdentityCheck('ws1', { provider: 'gov-registry', secret: IDENTITY_SECRET })
+  const [name, path, init] = stub.firstCall.args
+  t.equal(name, 'setStorefrontIdentityCheck', 'methodName')
+  t.equal(path, IDENTITY_PATH, 'literal route')
+  t.equal(init.method, 'PUT', 'PUT')
+  t.deepEqual(Object.keys(init.body), ['provider', 'secret'], 'exactly provider + secret')
+  t.equal(init.body.provider, 'gov-registry', 'provider key')
+  t.ok(init.body.secret === IDENTITY_SECRET, 'secret passed on unchanged')
+  t.equal(init.headers, undefined, 'no customer header: rides the platform session')
+  sandbox.restore()
+  t.end()
+})
+
+test('setStorefrontIdentityCheck sends no secret key when the caller gives none', async t => {
+  const svc = makeService()
+  const stub = sandbox.stub(svc, '_call').resolves({})
+  await svc.setStorefrontIdentityCheck('ws1', { provider: 'gov-registry' })
+  const { body } = stub.firstCall.args[2]
+  t.deepEqual(body, { provider: 'gov-registry' }, 'provider only')
+  t.notOk(Object.prototype.hasOwnProperty.call(body, 'secret'), 'no secret key')
+  t.equal(JSON.stringify(body), '{"provider":"gov-registry"}', 'wire JSON')
+  sandbox.restore()
+  t.end()
+})
+
+test('setStorefrontIdentityCheck: provider null turns the check off; secret null clears it', async t => {
+  const svc = makeService()
+  const stub = sandbox.stub(svc, '_call').resolves({})
+  await svc.setStorefrontIdentityCheck('ws1', { provider: null })
+  t.deepEqual(stub.firstCall.args[2].body, { provider: null }, 'provider null, no secret key')
+  t.equal(JSON.stringify(stub.firstCall.args[2].body), '{"provider":null}', 'null survives on the wire')
+  await svc.setStorefrontIdentityCheck('ws1', { provider: null, secret: null })
+  t.deepEqual(stub.secondCall.args[2].body, { provider: null, secret: null }, 'secret key present with null is sent')
+  sandbox.restore()
+  t.end()
+})
+
+test('setStorefrontIdentityCheck refuses any other field before a request', async t => {
+  const svc = makeService()
+  const stub = sandbox.stub(svc, '_call').resolves({})
+  for (const config of [
+    { provider: 'gov-registry', enabled: true },
+    { provider: 'gov-registry', secret: IDENTITY_SECRET, secretSet: true },
+    { provider: 'gov-registry', available: ['gov-registry'] }
+  ]) {
+    try {
+      await svc.setStorefrontIdentityCheck('ws1', config)
+      t.fail('should have thrown')
+    } catch (err) {
+      t.ok(/unknown field/.test(err.message), 'unknown field refused')
+      t.notOk(String(err.message).includes(IDENTITY_SECRET), 'refusal never names the secret value')
+    }
+  }
+  for (const config of [null, 'gov-registry', ['gov-registry']]) {
+    try {
+      await svc.setStorefrontIdentityCheck('ws1', config)
+      t.fail('should have thrown')
+    } catch (err) {
+      t.ok(/config/.test(err.message), `non-object config refused (${config === null ? 'null' : Array.isArray(config) ? 'array' : typeof config})`)
+    }
+  }
+  try {
+    await svc.setStorefrontIdentityCheck(undefined, { provider: 'gov-registry' })
+    t.fail('should have thrown')
+  } catch (err) {
+    t.ok(/workspaceId/.test(err.message), 'workspaceId guard')
+  }
+  t.equal(stub.callCount, 0, 'no request for a refused call')
+  sandbox.restore()
+  t.end()
+})
+
+test('setStorefrontIdentityCheck rides the platform session and is flat-exposed', t => {
+  const base = new BaseService()
+  t.equal(base._requiresInit('setStorefrontIdentityCheck'), true, 'owner write needs the session bearer')
+  t.equal(SERVICE_METHODS.setStorefrontIdentityCheck, 'storefront', 'sdk.setStorefrontIdentityCheck proxies to storefront')
+  t.end()
+})
+
+// The REAL BaseService._call/_request below, against a stubbed global fetch.
+const makeWireService = () => {
+  const svc = new StorefrontService()
+  sandbox.stub(svc, '_requireReady').returns(undefined)
+  const track = sandbox.stub(svc, '_trackServiceError').returns(undefined)
+  return { svc, track }
+}
+
+test('setStorefrontIdentityCheck passes the answer data through unchanged', async t => {
+  const { svc } = makeWireService()
+  const data = {
+    provider: 'gov-registry',
+    enabled: true,
+    secretSet: true,
+    secretUpdatedAt: '2026-12-17T10:00:00.000Z',
+    available: ['gov-registry']
+  }
+  const fetchStub = sandbox.stub(globalThis, 'fetch').resolves({
+    ok: true,
+    status: 200,
+    statusText: 'OK',
+    json: async () => ({ success: true, data })
+  })
+  try {
+    const out = await svc.setStorefrontIdentityCheck('ws1', { provider: 'gov-registry', secret: IDENTITY_SECRET })
+    t.deepEqual(out, data, 'data unwrapped as is')
+    const [url, init] = fetchStub.firstCall.args
+    t.ok(url.endsWith(`/core${IDENTITY_PATH}`), 'core route')
+    t.equal(init.method, 'PUT', 'PUT')
+    t.ok(init.body === JSON.stringify({ provider: 'gov-registry', secret: IDENTITY_SECRET }), 'exact wire body')
+  } finally {
+    sandbox.restore()
+    t.end()
+  }
+})
+
+test('setStorefrontIdentityCheck on a server without the route: a plain 404 error, one request', async t => {
+  const { svc } = makeWireService()
+  const fetchStub = sandbox.stub(globalThis, 'fetch').resolves({
+    ok: false,
+    status: 404,
+    statusText: 'Not Found',
+    json: async () => { throw new SyntaxError('Unexpected token < in JSON') }
+  })
+  try {
+    await svc.setStorefrontIdentityCheck('ws1', { provider: 'gov-registry' })
+    t.fail('should have rejected')
+  } catch (err) {
+    t.ok(err instanceof Error, 'an Error')
+    t.equal(err.status, 404, 'status 404')
+    t.ok(/404/.test(err.message), 'message names the 404')
+  } finally {
+    t.equal(fetchStub.callCount, 1, 'no retry')
+    sandbox.restore()
+    t.end()
+  }
+})
+
+test('setStorefrontIdentityCheck: 503 secrets_not_configured passes through like the twin', async t => {
+  const { svc } = makeWireService()
+  const fetchStub = sandbox.stub(globalThis, 'fetch').resolves({
+    ok: false,
+    status: 503,
+    statusText: 'Service Unavailable',
+    json: async () => ({ success: false, error: 'secrets_not_configured' })
+  })
+  try {
+    await svc.setStorefrontIdentityCheck('ws1', { provider: 'gov-registry', secret: IDENTITY_SECRET })
+    t.fail('should have rejected')
+  } catch (err) {
+    t.equal(err.status, 503, 'status 503')
+    t.equal(err.message, 'secrets_not_configured', 'server code as the message')
+    t.equal(err.cause?.error, 'secrets_not_configured', 'server body on cause')
+  } finally {
+    t.equal(fetchStub.callCount, 1, 'no retry')
+    sandbox.restore()
+    t.end()
+  }
+})
+
+test('setStorefrontIdentityCheck never puts the secret in a log, console call, error or tracker', async t => {
+  const methods = ['log', 'info', 'warn', 'error', 'debug', 'trace']
+  const spies = methods.map((m) => sandbox.spy(console, m))
+  setDebug(true)
+  const seen = []
+  const errs = []
+  const answers = [
+    { ok: true, status: 200, statusText: 'OK', json: async () => ({ success: true, data: { provider: 'gov-registry', enabled: true, secretSet: true, secretUpdatedAt: null, available: [] } }) },
+    { ok: false, status: 404, statusText: 'Not Found', json: async () => { throw new SyntaxError('html') } },
+    { ok: false, status: 503, statusText: 'Service Unavailable', json: async () => ({ success: false, error: 'secrets_not_configured' }) },
+    { ok: false, status: 400, statusText: 'Bad Request', json: async () => ({ success: false, error: 'invalid_secret' }) }
+  ]
+  const tracked = []
+  let sentWithSecret = 0
+  try {
+    const fetchStub = sandbox.stub(globalThis, 'fetch')
+    answers.forEach((answer, i) => fetchStub.onCall(i).resolves(answer))
+    for (let i = 0; i < answers.length; i++) {
+      const { svc, track } = makeWireService()
+      try {
+        await svc.setStorefrontIdentityCheck('ws1', { provider: 'gov-registry', secret: IDENTITY_SECRET })
+      } catch (err) {
+        errs.push(err)
+      }
+      tracked.push(...track.getCalls().map((c) => c.args))
+    }
+    sentWithSecret = fetchStub.getCalls().filter((c) => String(c.args[1]?.body).includes(IDENTITY_SECRET)).length
+    const { svc } = makeWireService()
+    try {
+      await svc.setStorefrontIdentityCheck('ws1', { provider: 'gov-registry', secret: IDENTITY_SECRET, note: 'x' })
+    } catch (err) {
+      errs.push(err)
+    }
+    for (const spy of spies) seen.push(...spy.getCalls().map((c) => c.args))
+  } finally {
+    setDebug(false)
+    sandbox.restore()
+  }
+  const flat = (v) => {
+    if (v instanceof Error) return [v.message, v.stack, flat(v.cause)].join('\n')
+    try { return typeof v === 'string' ? v : JSON.stringify(v) } catch { return String(v) }
+  }
+  const leaks = (list) => list.filter((args) => args.some((a) => String(flat(a)).includes(IDENTITY_SECRET))).length
+  t.equal(errs.length, 4, 'three server errors + one refusal')
+  t.equal(sentWithSecret, 4, 'the secret did reach the wire body (the checks below are not vacuous)')
+  t.ok(tracked.length >= 3, 'the tracker saw the server errors')
+  t.equal(leaks(seen), 0, 'no console / logger call holds the secret')
+  t.equal(leaks(tracked), 0, 'no tracker call holds the secret')
+  t.equal(leaks(errs.map((e) => [e])), 0, 'no error message, stack or cause holds the secret')
   t.end()
 })
 
