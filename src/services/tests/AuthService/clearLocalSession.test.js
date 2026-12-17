@@ -118,14 +118,132 @@ test('clearLocalSession — removes the stored tokens, forgets the app scope, em
   t.end()
 })
 
-test('clearLocalSession — a second call is harmless and still makes no network call', async t => {
+test('clearLocalSession — SIGNED_OUT exactly once per clear; a second call is harmless and makes no network call', async t => {
   await withTabStorage(async () => {
     await withNoNetwork(async (calls) => {
       const { svc, tm } = makeService()
+      const events = []
+      const off = svc.onAuthStateChange((event) => events.push(event))
+      const count = () => events.filter(e => e === 'SIGNED_OUT').length
       svc.clearLocalSession()
+      t.equal(count(), 1, 'first clear: exactly one SIGNED_OUT')
       svc.clearLocalSession()
+      t.equal(count(), 2, 'second clear: exactly one more SIGNED_OUT')
+      t.deepEqual(events.filter(e => e !== 'INITIAL_SESSION' && e !== 'SIGNED_OUT'), [], 'no other event')
       t.deepEqual(calls, [], 'no network call')
       t.equal(tm.tokens.accessToken, null, 'still signed out')
+      off()
+    })
+  })
+  t.end()
+})
+
+// ── A logout() whose request is still out when the caller clears locally ──
+// The caller stops waiting for POST /core/auth/logout and calls
+// clearLocalSession(). The request keeps running (its revoke is what stops the
+// copies other tabs hold). When it settles, the sign-out is already done
+// locally: no second clear, no second SIGNED_OUT, and above all no clear of a
+// session signed in since then.
+
+// A fetch whose answer the test releases by hand.
+const withDeferredFetch = async (fn) => {
+  const original = globalThis.fetch
+  const calls = []
+  const pending = []
+  globalThis.fetch = (url, init = {}) => {
+    calls.push({ url: String(url), init })
+    return new Promise((resolve, reject) => pending.push({ resolve, reject }))
+  }
+  try {
+    await fn({ calls, answer: (res) => pending.shift().resolve(res), fail: (err) => pending.shift().reject(err) })
+  } finally {
+    globalThis.fetch = original
+  }
+}
+
+const until = async (cond, max = 200) => {
+  for (let i = 0; i < max && !cond(); i++) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+const logoutOk = () => ({ ok: true, status: 200, statusText: 'OK', json: async () => ({ success: true }) })
+
+test('logout() settling after clearLocalSession(): the request still revokes, SIGNED_OUT stays at one', async t => {
+  await withTabStorage(async () => {
+    await withDeferredFetch(async ({ calls, answer }) => {
+      const { svc, tm } = makeService()
+      const events = []
+      const off = svc.onAuthStateChange((event) => events.push(event))
+      const pending = svc.logout().catch((e) => e)
+      await until(() => calls.length === 1)
+      t.equal(calls.length, 1, 'the logout request is out')
+      t.ok(calls[0].url.endsWith('/core/auth/logout'), 'it is POST /core/auth/logout')
+      t.equal(JSON.parse(calls[0].init.body).refreshToken, 'fixture-refresh-1', 'it carries the refresh token to revoke')
+      svc.clearLocalSession()
+      t.equal(tm.tokens.accessToken, null, 'signed out locally at once')
+      answer(logoutOk())
+      await pending
+      t.equal(events.filter(e => e === 'SIGNED_OUT').length, 1, 'exactly one SIGNED_OUT for the one sign-out')
+      t.equal(calls.length, 1, 'no second request')
+      off()
+    })
+  })
+  t.end()
+})
+
+test('logout() failing after clearLocalSession(): SIGNED_OUT stays at one, the error still reaches the caller', async t => {
+  await withTabStorage(async () => {
+    await withDeferredFetch(async ({ calls, fail }) => {
+      const { svc } = makeService()
+      let signedOut = 0
+      const off = svc.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') signedOut++ })
+      const pending = svc.logout().then(() => null, (e) => e)
+      await until(() => calls.length === 1)
+      svc.clearLocalSession()
+      fail(new TypeError('Failed to fetch'))
+      const err = await pending
+      t.ok(err && /Logout failed/.test(err.message), 'logout() still rejects with Logout failed')
+      t.equal(signedOut, 1, 'exactly one SIGNED_OUT for the one sign-out')
+      off()
+    })
+  })
+  t.end()
+})
+
+test('a sign-in made after clearLocalSession() survives the late logout() answer', async t => {
+  await withTabStorage(async () => {
+    await withDeferredFetch(async ({ calls, answer }) => {
+      const { svc, tm } = makeService()
+      const pending = svc.logout().catch((e) => e)
+      await until(() => calls.length === 1)
+      svc.clearLocalSession()
+      tm.setTokens({ access_token: 'fixture-access-new', refresh_token: 'fixture-refresh-new', expires_in: 3600 })
+      svc._currentUser = { id: 'fixture-user-new' }
+      answer(logoutOk())
+      await pending
+      t.equal(tm.tokens.accessToken, 'fixture-access-new', 'the new session stays in memory')
+      t.equal(tm.storage.getItem('symbols_refresh_token'), 'fixture-refresh-new', 'and in storage')
+      t.deepEqual(svc._currentUser, { id: 'fixture-user-new' }, 'the new session user stays')
+    })
+  })
+  t.end()
+})
+
+test('CONTROL — logout() with no local clear in between still clears and emits once', async t => {
+  await withTabStorage(async () => {
+    await withDeferredFetch(async ({ calls, answer }) => {
+      const { svc, tm } = makeService()
+      let signedOut = 0
+      const off = svc.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') signedOut++ })
+      const pending = svc.logout()
+      await until(() => calls.length === 1)
+      answer(logoutOk())
+      await pending
+      t.equal(tm.tokens.accessToken, null, 'cleared')
+      t.equal(tm.storage.getItem('symbols_refresh_token'), null, 'refresh token gone from storage')
+      t.equal(signedOut, 1, 'exactly one SIGNED_OUT')
+      off()
     })
   })
   t.end()
