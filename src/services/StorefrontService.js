@@ -152,12 +152,15 @@ export class StorefrontService extends BaseService {
   // POST /core/storefront/:workspaceId/auth/register
   // PUBLIC — physical customers only (juridical customers cannot self-
   // register, §8.10 — there is no `type` param here to request it).
-  registerStorefrontCustomer (workspaceId, { phone, email, fullName, password, birthDate, identificationNumber } = {}) {
+  registerStorefrontCustomer (workspaceId, { phone, email, fullName, password, birthDate, identificationNumber, firstName, lastName } = {}) {
     if (!workspaceId) throw new Error('workspaceId is required')
+    const body = { phone, email, fullName, password, birthDate, identificationNumber }
+    if (firstName !== undefined) body.firstName = firstName
+    if (lastName !== undefined) body.lastName = lastName
     return this._call(
       'registerStorefrontCustomer',
       `/storefront/${encodeURIComponent(workspaceId)}/auth/register`,
-      { method: 'POST', body: { phone, email, fullName, password, birthDate, identificationNumber } }
+      { method: 'POST', body }
     )
   }
 
