@@ -99,6 +99,10 @@ export class AuthService extends BaseService {
     // snapshot (or null on sign-out). Storage events from other tabs +
     // explicit login/logout/refresh paths emit through `_emitAuth`.
     this._authListeners = new Set()
+    // How many clearLocalSession() calls ran. logout() reads it at its start:
+    // a local clear while its request was out already ended that sign-out
+    // (R103 LOW-2).
+    this._localClears = 0
 
     this._resolvePluginSession(
       config?.session ||
@@ -316,6 +320,15 @@ export class AuthService extends BaseService {
 
   async logout() {
     this._requireReady('logout')
+    // A caller that stops waiting for this request and calls
+    // clearLocalSession() has ended the sign-out locally. The request still
+    // runs to its end (its revoke is what stops the copies other tabs hold),
+    // but when it settles it must not clear again: that would emit a second
+    // SIGNED_OUT, or clear a session signed in since then (R103 LOW-2).
+    const clearsAtStart = this._localClears
+    const clearUnlessDone = () => {
+      if (this._localClears === clearsAtStart) this._clearLocalSession()
+    }
     const tm = this._tokenManager
     // Hand the session's refresh token to the server so it is REVOKED, not
     // merely forgotten locally: a copy taken before sign-out (another tab, a
@@ -351,26 +364,29 @@ export class AuthService extends BaseService {
       })
     } catch (error) {
       // Even if the API call fails (network down, expired access token on an
-      // older server), the local session is cleared below.
-      this._clearLocalSession()
+      // older server), the local session is cleared here.
+      clearUnlessDone()
       throw new Error(`Logout failed: ${error.message}`, { cause: error })
     }
-    this._clearLocalSession()
+    clearUnlessDone()
   }
 
   /**
-   * End the session in THIS tab only, with no server call: clear the stored
-   * tokens (memory and storage, the persona overlay with them), forget the
-   * app-scope session key, drop the session user and emit SIGNED_OUT.
-   * Synchronous, so it works while the network hangs.
+   * End the session locally, with no server call: clear this origin's
+   * stored session (memory and storage, the persona overlay and the
+   * cross-app bridge copy with it), forget the app-scope session key, drop
+   * the session user and emit SIGNED_OUT once. Synchronous, so it works
+   * while the network hangs. A refresh or session re-ask still out for this
+   * session is dropped when it answers.
    *
-   * For a sign-out whose revoke request cannot finish in time: without it
-   * the tokens stay in storage and a reload restores the session. It does
-   * NOT revoke the refresh token on the server — `logout()` does that, then
-   * clears the same way. `destroy()` is no substitute: it stops the refresh
-   * timer and leaves the stored tokens in place.
+   * Other open tabs of the origin keep their session in memory: only the
+   * server revoke in `logout()` ends their copies. So a caller that stops
+   * waiting for `logout()` calls this and lets the logout request run on.
+   * `destroy()` is no substitute: it stops the refresh timer and leaves the
+   * stored tokens in place.
    */
   clearLocalSession() {
+    this._localClears++
     if (this._tokenManager) {
       this._tokenManager.clearTokens()
     }

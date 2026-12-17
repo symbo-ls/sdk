@@ -384,7 +384,8 @@ const ENTITY_ROUTES = {
     methods: {
       list: 'getSession',
       subscribe: 'onAuthStateChange',
-      // R103, no server call: is a session stored in this tab / end it here.
+      // R103, no server call: is a session stored / clear this origin's
+      // stored session (other open tabs keep theirs in memory).
       isAuthenticated: 'isAuthenticated',
       clearLocalSession: 'clearLocalSession'
     }
