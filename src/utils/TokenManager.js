@@ -77,6 +77,13 @@ export class TokenManager {
     this.refreshTimeout = null
     this.retryCount = 0
 
+    // SESSION EPOCH (R103 MED-1). clearTokens() bumps it. A refresh or a
+    // session re-ask reads it before its request and DROPS an answer that
+    // comes back after a bump: that answer belongs to a session that has
+    // ended, and writing it back would put a live session in storage under a
+    // UI that shows "signed out" (a reload would restore it).
+    this._sessionEpoch = 0
+
     // The PER-TAB persona overlay (see the block comment on setPersonaToken).
     // Held separately from `this.tokens` so the admin's real session is never
     // overwritten, only shadowed.
@@ -429,6 +436,7 @@ export class TokenManager {
     if (!this.hasSessionReacquirer()) return { token: null, noSession: false }
     if (this._reacquirePromise) return this._reacquirePromise
     this._reacquirePromise = (async () => {
+      const epoch = this._sessionEpoch
       let noSession = false
       let data = null
       try {
@@ -440,7 +448,13 @@ export class TokenManager {
         })
       } catch (error) {
         logger.warn('[TokenManager] session reacquirer failed:', error?.message || error)
-        return { token: null, noSession }
+        return { token: null, noSession: noSession && epoch === this._sessionEpoch }
+      }
+      // Cleared while the owner was asked: the answer (a token or a "no
+      // session" verdict) is for a session that has ended. Adopt nothing.
+      if (epoch !== this._sessionEpoch) {
+        this._dropStaleAnswer('session re-ask')
+        return { token: null, noSession: false }
       }
       if (!this.adoptAccessToken(data)) return { token: null, noSession }
       this._reacquiredToken = this.tokens.accessToken
@@ -715,8 +729,12 @@ export class TokenManager {
           this._reacquireInBackground()
           return this.getAccessToken()
         }
+        const epoch = this._sessionEpoch
         const { token } = await this._reacquire()
         if (token) return token
+        // Cleared while the owner was asked: that session has ended already,
+        // and whatever holds the tokens now is not this call's to clear.
+        if (epoch !== this._sessionEpoch) return this.getAccessToken()
       }
       this.clearTokens()
       if (this.config.onTokenExpired) {
@@ -810,7 +828,10 @@ export class TokenManager {
    * adoption cannot disturb it.
    */
   async _performRefresh () {
-    const run = () => this._performRefreshExclusive()
+    // The session this refresh is for (R103 MED-1): read BEFORE the lock, so
+    // a clear while it waits ends it with zero network.
+    const epoch = this._sessionEpoch
+    const run = () => this._performRefreshExclusive(epoch)
     const hasLocks = typeof navigator !== 'undefined' &&
       navigator.locks && typeof navigator.locks.request === 'function'
     return hasLocks
@@ -818,15 +839,20 @@ export class TokenManager {
       : run()
   }
 
-  async _performRefreshExclusive () {
+  async _performRefreshExclusive (epoch = this._sessionEpoch) {
+    // Cleared while this refresh waited on the lock: nothing to refresh.
+    if (epoch !== this._sessionEpoch) return this._dropStaleAnswer('refresh')
     // Layer 2 — another tab may have rotated while we waited on the lock.
     if (this._adoptStoredTokens() && this.isAccessTokenValid()) {
       return this.tokens
     }
     const sent = this.getRefreshToken()
     try {
-      return await this._rotateWith(sent)
+      return await this._rotateWith(sent, epoch)
     } catch (error) {
+      // Cleared while the request was out: this failure belongs to the ended
+      // session. Never rotate again with whatever storage holds now.
+      if (epoch !== this._sessionEpoch) return this._dropStaleAnswer('refresh')
       // Layer 3 — refute-then-recheck. A transport failure says nothing
       // about the token, so it keeps the existing keep-and-rethrow path.
       if (isNetworkFailure(error)) throw error
@@ -835,13 +861,17 @@ export class TokenManager {
       if (changed && current && current !== sent) {
         logger.warn('[TokenManager] refresh lost a cross-tab rotation race — adopting the winner\'s tokens')
         if (this.isAccessTokenValid()) return this.tokens
-        return this._rotateWith(current)
+        return this._rotateWith(current, epoch)
       }
       throw error
     }
   }
 
-  async _rotateWith (refreshToken) {
+  // `epoch`: the session this rotation is for. An answer that comes back
+  // after clearTokens() bumped it — a new pair OR a refusal — is dropped: no
+  // write-back of an ended session, and no clear of a session signed in
+  // since (R103 MED-1).
+  async _rotateWith (refreshToken, epoch = this._sessionEpoch) {
     const response = await fetch(`${this.config.apiUrl}/core/auth/refresh`, {
       method: 'POST',
       headers: {
@@ -849,9 +879,11 @@ export class TokenManager {
       },
       body: JSON.stringify({ refreshToken })
     })
+    if (epoch !== this._sessionEpoch) return this._dropStaleAnswer('refresh')
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}))
+      if (epoch !== this._sessionEpoch) return this._dropStaleAnswer('refresh')
       // Carry the server's verdict (status + reason, e.g. 401 'revoked') so a
       // caller can tell a refused session from any other failure.
       const refused = new Error(errorData.message || `Token refresh failed: ${response.status}`)
@@ -862,6 +894,7 @@ export class TokenManager {
     }
 
     const responseData = await response.json()
+    if (epoch !== this._sessionEpoch) return this._dropStaleAnswer('refresh')
 
     // Handle new response format: responseData.data.tokens
     if (responseData.success && responseData.data && responseData.data.tokens) {
@@ -877,6 +910,14 @@ export class TokenManager {
       // Fallback to old format for backward compatibility
       return this.setTokens(responseData)
 
+  }
+
+  // An answer for a session that clearTokens() ended while the request was
+  // out (R103 MED-1): write nothing, clear nothing, and answer the CURRENT
+  // tokens (none, or a session signed in since).
+  _dropStaleAnswer (kind) {
+    logger.warn(`[TokenManager] ${kind} answered after the session was cleared; answer dropped`)
+    return this.tokens
   }
 
   /**
@@ -1038,6 +1079,10 @@ export class TokenManager {
    * Clear all tokens
    */
   clearTokens () {
+    // A refresh or re-ask still out is for the session ending here: its
+    // answer is dropped when it comes back (R103 MED-1).
+    this._sessionEpoch++
+
     // Clear memory
     this.tokens = {
       accessToken: null,
