@@ -271,16 +271,70 @@ export class PartyPortalService extends BaseService {
     )
   }
 
-  // POST /party-portal/access `{ partyId, email, role }` → `{ access,
-  // existing }` — admin+. Idempotent for the same party + email.
-  invitePartyPortalAccess (workspaceId, { partyId, email, role } = {}) {
+  // POST /party-portal/access — admin+. Sending a branded invitation is opt-in.
+  invitePartyPortalAccess (workspaceId, { partyId, email, role, sendEmail, lang } = {}) {
     _need(workspaceId, 'workspaceId')
     _need(partyId, 'partyId')
     _need(email, 'email')
+    if (sendEmail !== undefined && typeof sendEmail !== 'boolean') {
+      throw new Error('sendEmail must be a boolean')
+    }
+    if (lang !== undefined && typeof lang !== 'string') {
+      throw new Error('lang must be a string')
+    }
+    const body = { partyId, email, role }
+    if (sendEmail !== undefined) body.sendEmail = sendEmail
+    if (lang !== undefined) body.lang = lang
     return this._call(
       'invitePartyPortalAccess',
       `/storefront/${encodeURIComponent(workspaceId)}/party-portal/access`,
-      { method: 'POST', body: { partyId, email, role } }
+      { method: 'POST', body }
+    )
+  }
+
+  // POST /party-portal/access/:id/email — admin+. The recipient comes from the access record.
+  sendPartyPortalAccessEmail (workspaceId, accessId, { template, lang, requestId } = {}) {
+    _need(workspaceId, 'workspaceId')
+    _need(accessId, 'accessId')
+    const body = {}
+    if (template !== undefined) body.template = template
+    if (lang !== undefined) body.lang = lang
+    if (requestId !== undefined) body.requestId = requestId
+    return this._call(
+      'sendPartyPortalAccessEmail',
+      `/storefront/${encodeURIComponent(workspaceId)}/party-portal/access/${encodeURIComponent(accessId)}/email`,
+      { method: 'POST', body }
+    )
+  }
+
+  // GET /email-sends?template&status&from&to&limit — owner|admin.
+  listPartyPortalEmailSends (workspaceId, { template, status, from, to, limit } = {}) {
+    _need(workspaceId, 'workspaceId')
+    return this._call(
+      'listPartyPortalEmailSends',
+      `/storefront/${encodeURIComponent(workspaceId)}/email-sends${qs({ template, status, from, to, limit })}`,
+      { method: 'GET' }
+    )
+  }
+
+  // GET /settings/email-brand — owner|admin.
+  getPartyPortalEmailBrand (workspaceId) {
+    _need(workspaceId, 'workspaceId')
+    return this._call(
+      'getPartyPortalEmailBrand',
+      `/storefront/${encodeURIComponent(workspaceId)}/settings/email-brand`,
+      { method: 'GET' }
+    )
+  }
+
+  // PUT /settings/email-brand — owner|admin. Replaces the brand.
+  setPartyPortalEmailBrand (workspaceId, brand) {
+    _need(workspaceId, 'workspaceId')
+    _need(brand, 'brand')
+    return this._call(
+      'setPartyPortalEmailBrand',
+      `/storefront/${encodeURIComponent(workspaceId)}/settings/email-brand`,
+      { method: 'PUT', body: brand }
     )
   }
 
