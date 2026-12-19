@@ -96,6 +96,9 @@ test('listStorefrontProducts: view, attr and ids reach the URL; ids takes a list
   }
   t.equal((await svc.listStorefrontProducts(WS, { ids: [], paged: true })).pagination.hasMore, false)
   t.equal(call.callCount, 5, 'and no request')
+  for (const ids of [null, undefined]) await svc.listStorefrontProducts(WS, { ids, limit: 24 })
+  t.equal(call.getCall(6).args[1], `/storefront/${WS}/products?limit=24`, 'null or undefined: no filter')
+  t.throws(() => svc.listStorefrontProducts('', { ids: [], paged: true }), /workspaceId is required/)
   done(t)
 })
 
