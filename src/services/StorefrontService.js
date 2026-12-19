@@ -59,21 +59,28 @@ export class StorefrontService extends BaseService {
   // listing, costPrice never present. `limit` ≤ 300.
   // For a large shop (a server without them ignores the three and answers
   // with full rows, so check the row before you rely on one):
-  //   view: 'index' — the short rows of the whole shop (one photo, codes
-  //     instead of labels, no description), `limit` ≤ 1000;
+  //   view: 'index' — the short rows (one photo, attribute codes, no
+  //     description; `imageCount` is on these rows only), `limit` ≤ 1000. A
+  //     larger shop has more pages: read until a page is shorter than `limit`,
+  //     or ask `paged`;
   //   attr: '<code>:<value>' — leaves out the products that carry another
   //     value of that attribute (with `view` or `ids`);
   //   ids: up to 60 product ids (array or comma separated) — those products
   //     in that order, sold out included; category/limit/page do not apply.
-  listStorefrontProducts (workspaceId, { category, limit, page, view, attr, ids } = {}) {
+  //     A value that names no id answers no products, never the whole list.
+  //   paged: true — answers `{ data, pagination }` instead of the rows:
+  //     `pagination.hasMore`, and for the index `pagination.version` (pages
+  //     with different versions come from different lists: read them again).
+  listStorefrontProducts (workspaceId, { category, limit, page, view, attr, ids, paged } = {}) {
     if (!workspaceId) throw new Error('workspaceId is required')
-    // no ids asked: no products (without `ids` the server gives the whole list)
-    if (Array.isArray(ids) && !ids.length) return Promise.resolve([])
-    const named = Array.isArray(ids) ? ids.join(',') : ids
-    return this._call(
-      'listStorefrontProducts',
-      `/storefront/${encodeURIComponent(workspaceId)}/products${qs({ category, limit, page, view, attr, ids: named })}`
-    )
+    const named = ids == null ? undefined : [].concat(ids).join(',').split(',').map((id) => id.trim()).filter(Boolean).join(',')
+    if (named === '') {
+      return Promise.resolve(paged ? { data: [], pagination: { page: 1, limit: 0, totalCount: 0, pages: 0, hasMore: false } } : [])
+    }
+    const path = `/storefront/${encodeURIComponent(workspaceId)}/products${qs({ category, limit, page, view, attr, ids: named })}`
+    if (!paged) return this._call('listStorefrontProducts', path)
+    return this._call('listStorefrontProducts', path, { raw: true })
+      .then(({ data, pagination }) => ({ data, pagination }))
   }
 
   // GET /core/storefront/:workspaceId/products/:id

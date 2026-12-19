@@ -85,10 +85,34 @@ test('listStorefrontProducts: view, attr and ids reach the URL; ids takes a list
   t.equal(call.getCall(1).args[1], `/storefront/${WS}/products?attr=feed_env%3Alive&ids=p1%2Cp2`)
   await svc.listStorefrontProducts(WS, { ids: 'p1,p2' })
   t.equal(call.getCall(2).args[1], `/storefront/${WS}/products?ids=p1%2Cp2`)
-  await svc.listStorefrontProducts(WS, { view: '', attr: '', ids: '', category: 'c' })
+  await svc.listStorefrontProducts(WS, { view: '', attr: '', category: 'c' })
   t.equal(call.getCall(3).args[1], `/storefront/${WS}/products?category=c`)
-  t.deepEqual(await svc.listStorefrontProducts(WS, { ids: [] }), [], 'an empty list: no products')
-  t.equal(call.callCount, 4, 'and no request')
+  await svc.listStorefrontProducts(WS, { ids: [' p1', '', undefined, 'p2'] })
+  t.equal(call.getCall(4).args[1], `/storefront/${WS}/products?ids=p1%2Cp2`)
+  t.equal(call.alwaysCalledWithMatch('listStorefrontProducts'), true)
+  t.equal(call.getCall(4).args.length, 2, 'the rows, as before')
+  for (const ids of [[], '', [''], [undefined], ' , ']) {
+    t.deepEqual(await svc.listStorefrontProducts(WS, { ids }), [], 'no id named: no products')
+  }
+  t.equal((await svc.listStorefrontProducts(WS, { ids: [], paged: true })).pagination.hasMore, false)
+  t.equal(call.callCount, 5, 'and no request')
+  done(t)
+})
+
+test('listStorefrontProducts paged: the rows and the pagination, nothing else of the envelope; a refusal rejects', async (t) => {
+  const { svc, call } = makeService()
+  const pagination = { page: 1, limit: 1000, totalCount: 1200, pages: 2, hasMore: true, version: 'a1' }
+  call.resolves({ success: true, data: [{ id: 'p1' }], pagination, message: 'x' })
+  t.deepEqual(await svc.listStorefrontProducts(WS, { view: 'index', limit: 1000, paged: true }), { data: [{ id: 'p1' }], pagination })
+  t.equal(call.getCall(0).args[1], `/storefront/${WS}/products?limit=1000&view=index`, 'paged stays off the URL')
+  t.deepEqual(call.getCall(0).args[2], { raw: true })
+  call.rejects(new Error('invalid_attr'))
+  try {
+    await svc.listStorefrontProducts(WS, { view: 'index', attr: 'x', paged: true })
+    t.fail('rejects')
+  } catch (err) {
+    t.equal(err.message, 'invalid_attr')
+  }
   done(t)
 })
 
