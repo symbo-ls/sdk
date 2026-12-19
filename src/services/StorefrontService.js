@@ -53,15 +53,26 @@ const qs = (params) => {
 const STOREFRONT_PROVIDERS = ['google', 'apple', 'facebook']
 
 export class StorefrontService extends BaseService {
-  // GET /core/storefront/:workspaceId/products?category=&limit=&page=
+  // GET /core/storefront/:workspaceId/products?category=&limit=&page=&view=&attr=&ids=
   // PUBLIC — published products only, computed sellable (warehouse,
   // non-expired) availability, zero-stock products excluded from the
-  // listing, costPrice never present.
-  listStorefrontProducts (workspaceId, { category, limit, page } = {}) {
+  // listing, costPrice never present. `limit` ≤ 300.
+  // For a large shop (a server without them ignores the three and answers
+  // with full rows, so check the row before you rely on one):
+  //   view: 'index' — the short rows of the whole shop (one photo, codes
+  //     instead of labels, no description), `limit` ≤ 1000;
+  //   attr: '<code>:<value>' — leaves out the products that carry another
+  //     value of that attribute (with `view` or `ids`);
+  //   ids: up to 60 product ids (array or comma separated) — those products
+  //     in that order, sold out included; category/limit/page do not apply.
+  listStorefrontProducts (workspaceId, { category, limit, page, view, attr, ids } = {}) {
     if (!workspaceId) throw new Error('workspaceId is required')
+    // no ids asked: no products (without `ids` the server gives the whole list)
+    if (Array.isArray(ids) && !ids.length) return Promise.resolve([])
+    const named = Array.isArray(ids) ? ids.join(',') : ids
     return this._call(
       'listStorefrontProducts',
-      `/storefront/${encodeURIComponent(workspaceId)}/products${qs({ category, limit, page })}`
+      `/storefront/${encodeURIComponent(workspaceId)}/products${qs({ category, limit, page, view, attr, ids: named })}`
     )
   }
 

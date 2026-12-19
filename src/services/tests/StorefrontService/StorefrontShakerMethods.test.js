@@ -77,6 +77,21 @@ test('listStorefrontProducts / listStorefrontJobs keep their exact paths after t
   done(t)
 })
 
+test('listStorefrontProducts: view, attr and ids reach the URL; ids takes a list or a string; absent ones stay off it', async (t) => {
+  const { svc, call } = makeService()
+  await svc.listStorefrontProducts(WS, { view: 'index', attr: 'feed_env:live', limit: 1000, page: 2 })
+  t.equal(call.getCall(0).args[1], `/storefront/${WS}/products?limit=1000&page=2&view=index&attr=feed_env%3Alive`)
+  await svc.listStorefrontProducts(WS, { ids: ['p1', 'p2'], attr: 'feed_env:live' })
+  t.equal(call.getCall(1).args[1], `/storefront/${WS}/products?attr=feed_env%3Alive&ids=p1%2Cp2`)
+  await svc.listStorefrontProducts(WS, { ids: 'p1,p2' })
+  t.equal(call.getCall(2).args[1], `/storefront/${WS}/products?ids=p1%2Cp2`)
+  await svc.listStorefrontProducts(WS, { view: '', attr: '', ids: '', category: 'c' })
+  t.equal(call.getCall(3).args[1], `/storefront/${WS}/products?category=c`)
+  t.deepEqual(await svc.listStorefrontProducts(WS, { ids: [] }), [], 'an empty list: no products')
+  t.equal(call.callCount, 4, 'and no request')
+  done(t)
+})
+
 test('placeStorefrontOrder: guest → NO Authorization header; signed-in → the customer token only', async (t) => {
   const { svc, call } = makeService()
   const order = {
