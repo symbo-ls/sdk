@@ -897,6 +897,13 @@ export class BaseService {
   // `opts.anonymous` (default false): never mint a stream ticket — for PUBLIC
   // streams that take no identity (StorefrontService.subscribeStorefrontEvents).
   //
+  // `opts.refusedWaitsMs` (default: none): the waits after a REFUSED opening (any
+  // status that is not 200), one after the other; after the last one the stream
+  // is not opened again until the next page load. For a public stream whose
+  // limit counts by address: many tabs behind one address would keep each other
+  // out. A lost network keeps the short waits, and so does every caller without
+  // the option: for a member's stream a refusal can be a short restart.
+  //
   // `opts.flatParams` (default false): the tickets/docs server controllers
   // historically read `filter[key]` nested params; the meet stream controller
   // reads FLAT query params (`?roomId=…&tables=…`). Setting `flatParams: true`
@@ -930,6 +937,9 @@ export class BaseService {
     let destroyed = false
     let attempt = 0
     const MAX_BACKOFF_MS = 8000
+    const refusedWaits = Array.isArray(opts?.refusedWaitsMs) ? opts.refusedWaitsMs : null
+    let refusals = 0
+    const EVENT_SOURCE_CLOSED = 2
 
     // Workspace binding for the ticket mint: streams that scope by
     // workspace carry it in the filter (tickets/mail send flat
@@ -953,9 +963,18 @@ export class BaseService {
       return `${this._apiUrl}/core${path}${qs ? `?${qs}` : ''}`
     }
 
-    const _scheduleReconnect = () => {
-      attempt += 1
-      const delay = Math.min(1000 * Math.pow(2, attempt - 1), MAX_BACKOFF_MS)
+    const _scheduleReconnect = (refused = false) => {
+      let delay
+      if (refused && refusedWaits) {
+        if (refusals >= refusedWaits.length) return
+        const wait = refusedWaits[refusals]
+        refusals += 1
+        // Up to a fifth more, so that tabs refused together do not ask together.
+        delay = Math.round(wait * (1 + Math.random() / 5))
+      } else {
+        attempt += 1
+        delay = Math.min(1000 * Math.pow(2, attempt - 1), MAX_BACKOFF_MS)
+      }
       reconnectTimer = setTimeout(() => {
         if (!destroyed) _connect()
       }, delay)
@@ -1023,16 +1042,22 @@ export class BaseService {
 
       es.addEventListener('error', () => {
         if (destroyed) return
+        // Read before close(), which sets CLOSED too: CLOSED here means that the
+        // server refused the stream, CONNECTING that the network was lost.
+        const refused = es.readyState === EVENT_SOURCE_CLOSED
         // Close current source before reconnecting. Closing matters twice
         // over now: the native EventSource's OWN retry would replay the
         // already-redeemed ticket URL and can only 401.
         try { es.close() } catch {}
         es = null
-        _scheduleReconnect()
+        _scheduleReconnect(refused)
       })
 
-      // Reset backoff on first successful message.
-      es.addEventListener('open', () => { attempt = 0 })
+      // Both counts start again when a stream opens.
+      es.addEventListener('open', () => {
+        attempt = 0
+        refusals = 0
+      })
     }
 
     _connect()
