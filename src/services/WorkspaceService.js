@@ -133,7 +133,11 @@ export class WorkspaceService extends BaseService {
 
   async deleteWorkspace (workspaceId) {
     if (!workspaceId) throw new Error('workspaceId is required')
-    return this._call('deleteWorkspace', `/workspaces/${workspaceId}`, { method: 'DELETE' })
+    return this._call('deleteWorkspace', `/workspaces/${workspaceId}`, {
+      method: 'DELETE',
+      // The server asks for the id in the body (428 without it).
+      body: { confirm: String(workspaceId) },
+    })
   }
 
   // ==================== MEMBERS ====================

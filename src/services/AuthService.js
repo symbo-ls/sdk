@@ -269,6 +269,8 @@ export class AuthService extends BaseService {
               token_type: 'Bearer'
             })
           }
+          // The answer names no user: the session takes it from the new token.
+          this._currentUser = null
           this._emitAuth?.('SIGNED_IN')
         }
         return response.data
@@ -295,6 +297,7 @@ export class AuthService extends BaseService {
             token_type: 'Bearer'
           })
         }
+        this._currentUser = null
         this._emitAuth?.('SIGNED_IN')
         return response.data
       }
@@ -611,7 +614,7 @@ export class AuthService extends BaseService {
         if (this._tokenManager) {
           this._tokenManager.setTokens(tokenData)
         }
-        this._currentUser = response.data.user || this._currentUser
+        this._currentUser = response.data.user || null
         this._emitAuth?.('SIGNED_IN')
       }
 

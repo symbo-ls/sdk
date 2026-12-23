@@ -179,16 +179,20 @@ export class OrganizationService extends BaseService {
     // if (!cascade) qs.set('cascade', 'false')
 
     const queryString = qs.toString()
+    // The delete of a parent names its id in the body.
+    const body = JSON.stringify({ confirm: String(orgId) })
 
     // Literals at both branches so the drift analyzer can match
     // /organizations/:orgId (it can't see through a local url variable).
     const response = queryString
       ? await this._request(`/organizations/${orgId}?${queryString}`, {
         method: 'DELETE',
+        body,
         methodName: 'deleteOrganization'
       })
       : await this._request(`/organizations/${orgId}`, {
         method: 'DELETE',
+        body,
         methodName: 'deleteOrganization'
       })
 

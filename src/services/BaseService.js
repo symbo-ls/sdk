@@ -65,6 +65,21 @@ const DEFAULT_MAX_RETRIES = 3
 // so `_request` gives them no Content-Type — see the note there.
 const _READ_METHODS = new Set(['GET', 'HEAD'])
 
+// fetch() rewrites an address before it sends it: a part of one or two dots
+// (plain or as %2e) goes away with its parent, `\` counts as `/`, `#` cuts the
+// rest, tabs and line ends vanish, and so do spaces at the end. And an address
+// that ends with a slash is the address of the parent. An id of one of these
+// forms would reach another address than the method means; no id of ours has it.
+const _BLANK_OR_DOTS = /^ *(\.|%2e){0,2} *$/i
+const _assertPlainAddress = (address) => {
+  const path = String(address).split('?')[0]
+  const parts = path.split('/')
+  const notPlain = (part, at) => (part || at === parts.length - 1) && _BLANK_OR_DOTS.test(part)
+  if (/[#\\\p{Cc}]/u.test(path) || parts.some(notPlain)) {
+    throw new Error('An id in this address is not a plain id')
+  }
+}
+
 const _sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const _wrapRequestError = (error, url) => {
@@ -369,6 +384,7 @@ export class BaseService {
 
   // Shared HTTP request method. `options.responseType` — see _RESPONSE_TYPES.
   async _request (endpoint, options = {}) {
+    _assertPlainAddress(`/core${endpoint}`)
     const url = `${this._apiUrl}/core${endpoint}`
     const method = String(options.method || 'GET').toUpperCase()
     const { responseType = 'json', ...fetchOptions } = options
