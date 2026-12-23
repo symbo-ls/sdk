@@ -292,3 +292,13 @@ test('subscribeStorefrontEvents: anonymous (no ticket even when signed in), reco
   global.EventSource = realEventSource
   t.end()
 })
+
+test('subscribeStorefrontEvents: a refused line waits minutes, for this public stream only', (t) => {
+  const svc = new StorefrontService({})
+  const open = sandbox.stub(svc, '_sseSubscribe').returns(() => {})
+  svc.subscribeStorefrontEvents(WS, () => {})
+  t.deepEqual(open.firstCall.args[3].refusedWaitsMs, [60000, 120000, 300000, 900000, 1800000], '1, 2, 5, 15 and 30 minutes')
+  t.equal(open.firstCall.args[3].anonymous, true, 'still anonymous')
+  sandbox.restore()
+  t.end()
+})
