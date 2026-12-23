@@ -79,6 +79,11 @@ const _appAuthError = (code, message, cause) => {
   return err
 }
 
+// A demo answer names its user by id alone (`userId`); the rest comes with the
+// next full read. Without an id the session names nobody, and never the user
+// from before.
+const _userOfDemoAnswer = ({ userId }) => (userId ? { id: userId, _id: userId } : null)
+
 export class AuthService extends BaseService {
   constructor(config) {
     super(config)
@@ -269,8 +274,7 @@ export class AuthService extends BaseService {
               token_type: 'Bearer'
             })
           }
-          // The answer names no user: the session takes it from the new token.
-          this._currentUser = null
+          this._currentUser = _userOfDemoAnswer(response.data)
           this._emitAuth?.('SIGNED_IN')
         }
         return response.data
@@ -297,7 +301,7 @@ export class AuthService extends BaseService {
             token_type: 'Bearer'
           })
         }
-        this._currentUser = null
+        if (accessToken) this._currentUser = _userOfDemoAnswer(response.data)
         this._emitAuth?.('SIGNED_IN')
         return response.data
       }
