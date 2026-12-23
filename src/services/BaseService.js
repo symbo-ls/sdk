@@ -1043,6 +1043,7 @@ export class BaseService {
 
       const url = _buildUrl(ticket)
       es = new EventSourceImpl(url)
+      const source = es
 
       // Wire each declared event name → parse JSON `data` → frame → onEvent.
       // A frame throwing or a malformed payload must not kill the listener.
@@ -1057,7 +1058,7 @@ export class BaseService {
       }
 
       es.addEventListener('error', () => {
-        if (destroyed) return
+        if (destroyed || es !== source) return
         // Read before close(), which sets CLOSED too: CLOSED here means that the
         // server refused the stream, CONNECTING that the network was lost.
         const refused = es.readyState === EVENT_SOURCE_CLOSED

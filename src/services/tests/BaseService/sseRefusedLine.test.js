@@ -169,3 +169,41 @@ test('lines that are refused together do not ask together: up to a fifth is adde
   unsubscribe()
   teardown(t)
 })
+
+// Fires `error` once more on a line that has ended, and gives back what the
+// listener threw (null: nothing).
+function errorAgain (line) {
+  try {
+    line._emit('error')
+    return null
+  } catch (err) {
+    return err
+  }
+}
+
+for (const { road, opts, end, wait } of [
+  { road: 'refused', opts: { refusedWaitsMs: WAITS }, end: 'refuse', wait: WAITS[0] },
+  { road: 'lost network', opts: { refusedWaitsMs: WAITS }, end: 'loseNetwork', wait: 1000 },
+  { road: 'refused, without the option', opts: {}, end: 'refuse', wait: 1000 }
+]) {
+  test(`only the line of now can start a wait (${road})`, async (t) => {
+    const { clock, unsubscribe } = await setup(opts)
+    const ended = last()
+    ended[end]()
+    const second = errorAgain(ended)
+    const waits = clock.countTimers()
+    t.equal(second, null, 'a second error of the ended line throws nothing')
+    t.equal(waits, 1, 'one wait, not two')
+    await opensAfter(t, clock, wait, road)
+
+    const now = last()
+    now.open()
+    const late = errorAgain(ended)
+    const waitsLater = clock.countTimers()
+    t.equal(late, null, 'a late error of the ended line throws nothing')
+    t.notOk(now.closed, 'the open line stays open')
+    t.equal(waitsLater, 0, 'no wait starts beside an open line')
+    unsubscribe()
+    teardown(t)
+  })
+}
