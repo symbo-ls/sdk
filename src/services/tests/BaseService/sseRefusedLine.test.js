@@ -99,8 +99,10 @@ test('a refused line waits 1, 2, 5, 15 and 30 minutes, then it is not opened aga
   }
   last().refuse()
   await clock.tickAsync(24 * 60 * MINUTE)
+  // Counted before the next check: a printed line can leave a write job on the fake clock.
+  const timers = clock.countTimers()
   t.equal(openings(), 1 + WAITS.length, 'no opening in the next 24 hours')
-  t.equal(clock.countTimers(), 0, 'no timer is left')
+  t.equal(timers, 0, 'no timer is left')
   unsubscribe()
   teardown(t)
 })
@@ -121,6 +123,10 @@ test('a line that opens starts both counts again', async (t) => {
   await opensAfter(t, clock, WAITS[0], 'refusal 1')
   last().refuse()
   await opensAfter(t, clock, WAITS[1], 'refusal 2')
+  last().loseNetwork()
+  await opensAfter(t, clock, 1000, 'lost network 1')
+  last().loseNetwork()
+  await opensAfter(t, clock, 2000, 'lost network 2')
   last().open()
   // The server ends each line after 10 minutes: the browser says CONNECTING.
   last().loseNetwork()
@@ -147,8 +153,9 @@ test('unsubscribe during a long wait ends it', async (t) => {
   await clock.tickAsync(500)
   unsubscribe()
   await clock.tickAsync(24 * 60 * MINUTE)
+  const timers = clock.countTimers()
   t.equal(openings(), 1, 'no opening after unsubscribe')
-  t.equal(clock.countTimers(), 0, 'no timer is left')
+  t.equal(timers, 0, 'no timer is left')
   teardown(t)
 })
 
