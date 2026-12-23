@@ -53,6 +53,20 @@ test('an id that is not a plain id is refused, at the end and in the middle, and
   t.end()
 })
 
+test('a refused address does not start a token refresh', async (t) => {
+  await withFetch(async () => {
+    const svc = make(BaseService)
+    let asked = 0
+    svc._tokenManager = { ensureValidToken: async () => { asked += 1; return 'tok' }, getAuthHeader: () => 'Bearer tok', hasTokens: () => true }
+    await svc._request('/things/a')
+    t.ok(asked > 0, 'a call that goes out asks for the token')
+    asked = 0
+    t.ok(await refused(() => svc._request('/things/..')))
+    t.equal(asked, 0)
+  })
+  t.end()
+})
+
 test('a plain id goes out as it is, and a query may hold anything', async (t) => {
   await withFetch(async (fetch) => {
     const svc = make(BaseService)
@@ -61,8 +75,9 @@ test('a plain id goes out as it is, and a query may hold anything', async (t) =>
     await svc._request('/things')
     t.equal(fetch.callCount, PLAIN.length + 2, 'each one left')
     PLAIN.forEach((id, i) => {
-      const { pathname } = new URL(fetch.getCall(i).args[0])
-      t.equal(pathname.split('/').length, 6, `the address keeps its parts: ${id}`)
+      const sent = fetch.getCall(i).args[0]
+      t.equal(sent, `https://api.test/core/things/${id}/parts/${id}`, `the text of the address: ${id}`)
+      t.equal(new URL(sent).pathname.split('/').length, 6, `the address keeps its parts: ${id}`)
     })
   })
   t.end()

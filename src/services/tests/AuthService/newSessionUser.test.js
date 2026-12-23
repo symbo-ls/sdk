@@ -2,10 +2,11 @@ import test from 'tape'
 import { AuthService } from '../../AuthService.js'
 
 // A new sign-in replaces the user of the session. At the moment of SIGNED_IN
-// the session names the user of the new token, never the user from before.
+// the session names the new user, never the user from before.
 
+// The claims as the server signs them (generateTokens): `userId`, and no `sub`.
 const tokenOf = id =>
-  ['h', Buffer.from(JSON.stringify({ sub: id })).toString('base64url'), 's'].join('.')
+  ['h', Buffer.from(JSON.stringify({ userId: id, email: `${id}@example.com`, role: 'user' })).toString('base64url'), 's'].join('.')
 
 const signedInAs = (id, answer) => {
   const svc = new AuthService()
@@ -21,7 +22,7 @@ const signedInAs = (id, answer) => {
   svc._currentUser = { id, email: `${id}@example.com` }
   svc._request = async () => answer
   const seen = []
-  svc.onAuthStateChange((event, session) => seen.push([event, session.user.id]))
+  svc.onAuthStateChange((event, session) => seen.push([event, session.user?.id ?? null]))
   return { svc, seen }
 }
 
@@ -32,7 +33,7 @@ const native = user => ({
   data: { tokens: { accessToken: tokenOf('u-new'), refreshToken: 'r' }, ...(user ? { user } : {}) }
 })
 
-test('startDemo: SIGNED_IN names the user of the new token', async t => {
+test('startDemo: SIGNED_IN names the user of the answer', async t => {
   const { svc, seen } = signedInAs('u-before', demo)
   await svc.startDemo({ email: 'new@example.com' })
   t.deepEqual(seen, [before, ['SIGNED_IN', 'u-new']])
@@ -47,17 +48,33 @@ test('startDemo: an answer without a token leaves the session as it is', async t
   t.end()
 })
 
-test('enterDemo: SIGNED_IN names the user of the new token', async t => {
+test('enterDemo: SIGNED_IN names the user of the answer', async t => {
   const { svc, seen } = signedInAs('u-before', demo)
   await svc.enterDemo()
   t.deepEqual(seen, [before, ['SIGNED_IN', 'u-new']])
   t.end()
 })
 
-test('exchangeNativeAuthToken: an answer without a user takes the user of the new token', async t => {
+test('enterDemo: an answer without a token leaves the user as it is', async t => {
+  const { svc, seen } = signedInAs('u-before', { success: true, data: { userId: 'u-new' } })
+  await svc.enterDemo()
+  t.deepEqual(seen, [before, ['SIGNED_IN', 'u-before']])
+  t.end()
+})
+
+test('a demo answer without a user id names nobody, and not the user from before', async t => {
+  for (const method of ['startDemo', 'enterDemo']) {
+    const { svc, seen } = signedInAs('u-before', { success: true, data: { accessToken: tokenOf('u-new') } })
+    await svc[method]({ email: 'new@example.com' })
+    t.deepEqual(seen, [before, ['SIGNED_IN', null]], method)
+  }
+  t.end()
+})
+
+test('exchangeNativeAuthToken: an answer without a user does not name the user from before', async t => {
   const { svc, seen } = signedInAs('u-before', native())
   await svc.exchangeNativeAuthToken('xt', 'state')
-  t.deepEqual(seen, [before, ['SIGNED_IN', 'u-new']])
+  t.deepEqual(seen, [before, ['SIGNED_IN', null]])
   t.end()
 })
 

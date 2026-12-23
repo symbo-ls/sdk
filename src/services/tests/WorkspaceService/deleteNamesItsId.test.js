@@ -34,3 +34,26 @@ for (const [name, Service, run, endpoint] of [
     t.end()
   })
 }
+
+test('the confirm leaves as a JSON body, one request for each delete', async (t) => {
+  const original = globalThis.fetch
+  const sent = []
+  globalThis.fetch = async (url, options) => {
+    sent.push([new URL(url).pathname, options.method, options.headers['Content-Type'], options.body])
+    return { ok: true, status: 200, json: async () => ({ success: true, data: {} }) }
+  }
+  try {
+    for (const [Service, method] of [[WorkspaceService, 'deleteWorkspace'], [ProjectService, 'removeProject'], [OrganizationService, 'deleteOrganization']]) {
+      const svc = new Service()
+      svc._apiUrl = 'https://api.test'
+      svc._ready = true
+      await svc[method]('id-1')
+    }
+  } finally {
+    globalThis.fetch = original
+  }
+  t.deepEqual(sent, ['workspaces', 'projects', 'organizations'].map((parent) => [
+    `/core/${parent}/id-1`, 'DELETE', 'application/json', '{"confirm":"id-1"}'
+  ]))
+  t.end()
+})
