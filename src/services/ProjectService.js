@@ -685,6 +685,8 @@ export class ProjectService extends BaseService {
     try {
       const response = await this._request(`/projects/${projectId}`, {
         method: 'DELETE',
+        // The delete of a parent names its id in the body.
+        body: JSON.stringify({ confirm: String(projectId) }),
         methodName: 'removeProject'
       })
       if (response.success) {

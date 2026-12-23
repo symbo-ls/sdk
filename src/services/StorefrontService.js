@@ -53,15 +53,18 @@ const qs = (params) => {
 const STOREFRONT_PROVIDERS = ['google', 'apple', 'facebook']
 
 export class StorefrontService extends BaseService {
-  // GET /core/storefront/:workspaceId/products?category=&limit=&page=
+  // GET /core/storefront/:workspaceId/products?category=&limit=&page=&includeOutOfStock=
   // PUBLIC — published products only, computed sellable (warehouse,
   // non-expired) availability, zero-stock products excluded from the
-  // listing, costPrice never present.
-  listStorefrontProducts (workspaceId, { category, limit, page } = {}) {
+  // listing, costPrice never present. `includeOutOfStock: true` asks for the
+  // zero-stock products too (`inStock: false`, after the sellable ones); it
+  // counts only in a shop whose owner turned it on (settings/catalog), and an
+  // older server ignores it.
+  listStorefrontProducts (workspaceId, { category, limit, page, includeOutOfStock } = {}) {
     if (!workspaceId) throw new Error('workspaceId is required')
     return this._call(
       'listStorefrontProducts',
-      `/storefront/${encodeURIComponent(workspaceId)}/products${qs({ category, limit, page })}`
+      `/storefront/${encodeURIComponent(workspaceId)}/products${qs({ category, limit, page, includeOutOfStock: includeOutOfStock === true ? 'true' : undefined })}`
     )
   }
 
@@ -783,6 +786,8 @@ export class StorefrontService extends BaseService {
   // and never row data. Anonymous on purpose: no stream ticket is minted even
   // when the SDK holds a platform session. Returns `unsubscribe()`; the
   // stream reconnects with backoff (the server closes it every 10 minutes).
+  // A refusal waits minutes: the limit of this stream counts by address, and a
+  // shop works without it (the next page load reads the newest state).
   subscribeStorefrontEvents (workspaceId, onEvent) {
     if (!workspaceId) throw new Error('workspaceId is required')
     if (typeof onEvent !== 'function') throw new Error('onEvent must be a function')
@@ -792,6 +797,8 @@ export class StorefrontService extends BaseService {
       onEvent,
       {
         anonymous: true,
+        // 1, 2, 5, 15 and 30 minutes, then no more until the next page load.
+        refusedWaitsMs: [60000, 120000, 300000, 900000, 1800000],
         events: [
           { name: 'records', frame: (data) => ({ type: 'records', collection: data.collection, at: data.at }) },
           { name: 'deployment', frame: (data) => ({ type: 'deployment', version: data.version, at: data.at }) }
