@@ -53,15 +53,18 @@ const qs = (params) => {
 const STOREFRONT_PROVIDERS = ['google', 'apple', 'facebook']
 
 export class StorefrontService extends BaseService {
-  // GET /core/storefront/:workspaceId/products?category=&limit=&page=
+  // GET /core/storefront/:workspaceId/products?category=&limit=&page=&includeOutOfStock=
   // PUBLIC — published products only, computed sellable (warehouse,
   // non-expired) availability, zero-stock products excluded from the
-  // listing, costPrice never present.
-  listStorefrontProducts (workspaceId, { category, limit, page } = {}) {
+  // listing, costPrice never present. `includeOutOfStock: true` asks for the
+  // zero-stock products too (`inStock: false`, after the sellable ones); it
+  // counts only in a shop whose owner turned it on (settings/catalog), and an
+  // older server ignores it.
+  listStorefrontProducts (workspaceId, { category, limit, page, includeOutOfStock } = {}) {
     if (!workspaceId) throw new Error('workspaceId is required')
     return this._call(
       'listStorefrontProducts',
-      `/storefront/${encodeURIComponent(workspaceId)}/products${qs({ category, limit, page })}`
+      `/storefront/${encodeURIComponent(workspaceId)}/products${qs({ category, limit, page, includeOutOfStock: includeOutOfStock === true ? 'true' : undefined })}`
     )
   }
 

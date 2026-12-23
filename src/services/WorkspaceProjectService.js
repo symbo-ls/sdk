@@ -1226,6 +1226,11 @@ export class WorkspaceProjectService extends BaseService {
       if (options?.page != null) params.set('page', String(options.page))
       if (options?.offset != null) params.set('offset', String(options.offset))
       if (options?.order) params.set('order', String(options.order))
+      // One exact filter, `{ where: { attributeId: id } }`, on a field that the
+      // server names for the collection; it refuses any other with 400.
+      for (const [field, value] of Object.entries(options?.where || {})) {
+        params.set(`where[data.${field}]`, String(value))
+      }
       const qs = params.toString()
       const r = await this._request(
         `/workspaces/${ws}/records${qs ? `?${qs}` : ''}`,
