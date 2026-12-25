@@ -124,7 +124,10 @@ test('downloadFile: an AbortSignal reaches fetch', async (t) => {
   await withFetch(pdfResponse, async (fetch) => {
     const controller = new AbortController()
     await makeService().downloadFile(FILE_ID, { signal: controller.signal })
-    t.equal(fetch.firstCall.args[1].signal, controller.signal)
+    const { signal } = fetch.firstCall.args[1]
+    t.equal(signal.aborted, false)
+    controller.abort()
+    t.equal(signal.aborted, true, 'the caller can stop the download, after its head too')
   })
   t.end()
 })

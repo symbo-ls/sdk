@@ -134,6 +134,29 @@ describe('cross-tab refresh rotation race', () => {
     assert.deepEqual(fetchCalls, ['R1'])
   })
 
+  test('a refresh without an answer ends at the time limit, keeps the session, and can run again', async (t) => {
+    // Without a limit it held `refreshPromise` and the lock of every tab for good.
+    seed('A1-expired', 'R1', Date.now() - 1000)
+    const b = tab()
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    globalThis.fetch = (url, { signal } = {}) => new Promise((resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+    let failure
+    b.ensureValidToken().catch((error) => { failure = error })
+    await new Promise(setImmediate)
+    t.mock.timers.tick(149999)
+    await new Promise(setImmediate)
+    assert.equal(failure, undefined, 'not before the limit')
+    t.mock.timers.tick(1)
+    await new Promise(setImmediate)
+    assert.equal(failure?.code, 'REQUEST_TIMEOUT')
+    assert.equal(b.getRefreshToken(), 'R1', 'silence is no refusal: the session stays')
+    assert.equal(b.retryCount, 0)
+    mockFetch(() => ok('A2', 'R2'))
+    assert.equal(await b.ensureValidToken(), 'A2')
+  })
+
   test('layer 1: rotation goes through navigator.locks when present', async () => {
     seed('A1-expired', 'R1', Date.now() - 1000)
     const b = tab()

@@ -165,6 +165,28 @@ test('tool succeeds + submitToolResult 5xx->success on retry -> one truthful res
   }
 })
 
+test('a tool result without an answer in time is sent again: the server takes each call id once', async (t) => {
+  const svc = makeService()
+  const clock = sinon.useFakeTimers()
+  try {
+    const toolResult = { ok: true, value: 7 }
+    const { submitBodies } = wireSuspendedTurn(svc, {
+      onToolCall: sinon.stub().resolves(toolResult),
+      onSubmit: (attempt) =>
+        attempt === 0
+          ? { reject: Object.assign(new Error('No answer'), { code: 'REQUEST_TIMEOUT' }) }
+          : { resolve: {} }
+    })
+    await flushMicrotasks()
+    await clock.tickAsync(1500)
+    await flushMicrotasks()
+    t.deepEqual(submitBodies.map((b) => b.result), [toolResult, toolResult])
+  } finally {
+    clock.uninstall()
+  }
+  t.end()
+})
+
 test('tool genuinely throws -> exactly one ok:false result', async (t) => {
   t.plan(3)
   const svc = makeService()
