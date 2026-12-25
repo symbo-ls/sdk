@@ -1,6 +1,7 @@
 import { BaseService } from './BaseService.js'
 import { logger } from '../utils/logger.js'
 import { readSseStream } from '../utils/sseParser.js'
+import { isRequestTimeout } from '../utils/requestLimit.js'
 
 // An aborted turnStream rejects with an AbortError whatever the signal's
 // reason was (fetch rejects with the reason itself), so callers can test
@@ -1585,7 +1586,7 @@ export class AiService extends BaseService {
       if (status === 409 || (typeof status === 'number' && status >= 500)) {
         return true
       }
-      if (err?.code === 'NETWORK_UNREACHABLE') return true
+      if (err?.code === 'NETWORK_UNREACHABLE' || isRequestTimeout(err)) return true
       return /failed to fetch|network unreachable|networkerror|load failed|socket|ECONNRESET|timeout/i.test(
         String(err?.message || '')
       )

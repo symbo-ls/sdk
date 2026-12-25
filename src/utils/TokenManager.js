@@ -1,4 +1,5 @@
 import { logger } from './logger.js'
+import { REQUEST_TIMEOUT, withinRequestLimit } from './requestLimit.js'
 
 // A refresh that never REACHED the server says nothing about whether the
 // session is still valid — it is a statement about the network, not about the
@@ -11,6 +12,7 @@ const _NETWORK_RX = /failed to fetch|networkerror|load failed|network request fa
 export const isNetworkFailure = (err) =>
   !!err &&
   (err.code === 'NETWORK_UNREACHABLE' ||
+    err.code === REQUEST_TIMEOUT ||
     (err instanceof TypeError && _NETWORK_RX.test(err.message || '')) ||
     (err.name === 'TypeError' && _NETWORK_RX.test(err.message || '')))
 
@@ -883,9 +885,18 @@ export class TokenManager {
   // after clearTokens() bumped it — a new pair OR a refusal — is dropped: no
   // write-back of an ended session, and no clear of a session signed in
   // since (R103 MED-1).
-  async _rotateWith (refreshToken, epoch = this._sessionEpoch) {
+  //
+  // Under the time limit of a request: every call waits for the refresh, and
+  // the lock holds the other tabs too, so one that never ends stops them all.
+  _rotateWith (refreshToken, epoch = this._sessionEpoch) {
+    return withinRequestLimit({ method: 'POST' }, ({ signal }) =>
+      this._sendRotation(refreshToken, epoch, signal))
+  }
+
+  async _sendRotation (refreshToken, epoch, signal) {
     const response = await fetch(`${this.config.apiUrl}/core/auth/refresh`, {
       method: 'POST',
+      signal,
       headers: {
         'Content-Type': 'application/json'
       },

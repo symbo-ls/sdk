@@ -11,6 +11,7 @@ import environment from './config/environment.js'
 import { rootBus } from './state/rootEventBus.js'
 import { logger, setDebug } from './utils/logger.js'
 import { getTokenManager } from './utils/TokenManager.js'
+import { DEFAULT_TIMEOUT_MS } from './utils/requestLimit.js'
 import { createEntityDispatcher } from './services/EntityDispatcher.js'
 import {
   deferredHandle,
@@ -345,7 +346,8 @@ export class SDK {
       useNewServices: true, // Use new service implementations by default
       apiUrl: environment.apiUrl,
       socketUrl: environment.socketUrl,
-      timeout: 30000,
+      // The time limit of one request in ms, 0 = none (utils/requestLimit.js).
+      timeout: DEFAULT_TIMEOUT_MS,
       debug: false,
       tracking: {
         // Off by default. TrackingService is now backed by @symbo.ls/analyzing

@@ -10,6 +10,7 @@
 //     `@symbo.ls/sdk-core` shared package and is acceptable for the
 //     bundle-size budget (browser consumers tree-shake the duplicate).
 import { BaseService } from './BaseService.js'
+import { withinRequestLimit } from '../utils/requestLimit.js'
 
 const WORKSPACE_PROJECT_PREFIX = '/workspace-project'
 
@@ -2181,10 +2182,13 @@ export class WorkspaceProjectService extends BaseService {
         const auth = await this._resolveAuthHeader()
         if (auth) init.headers.Authorization = auth
         // Don't set Content-Type — browser sets multipart boundary itself.
-        const res = await fetch(base, init)
-        const json = await res.json().catch(() => ({}))
-        if (!res.ok) throw new Error(json?.message || `HTTP ${res.status}`)
-        return json
+        return withinRequestLimit({ ...init, timeoutMs: this._options.timeout }, async (limit) => {
+          const res = await fetch(base, { ...init, signal: limit.signal })
+          limit.restart()
+          const json = await res.json().catch(() => ({}))
+          if (!res.ok) throw new Error(json?.message || `HTTP ${res.status}`)
+          return json
+        })
       }
       return _doUpload()
     },
@@ -2227,12 +2231,15 @@ export class WorkspaceProjectService extends BaseService {
         }
         const auth = await this._resolveAuthHeader()
         if (auth) init.headers.Authorization = auth
-        const res = await fetch(base, init)
-        if (!res.ok) {
-          const json = await res.json().catch(() => ({}))
-          throw new Error(json?.message || `HTTP ${res.status}`)
-        }
-        return res.text()
+        return withinRequestLimit({ ...init, timeoutMs: this._options.timeout }, async (limit) => {
+          const res = await fetch(base, { ...init, signal: limit.signal })
+          limit.restart()
+          if (!res.ok) {
+            const json = await res.json().catch(() => ({}))
+            throw new Error(json?.message || `HTTP ${res.status}`)
+          }
+          return res.text()
+        })
       }
       return _doDownload()
     }
