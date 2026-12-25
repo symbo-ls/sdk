@@ -27,7 +27,7 @@ import { SDK } from '@symbo.ls/sdk'
 const sdk = new SDK({
   apiUrl: 'https://api.symbols.app',
   socketUrl: 'https://api.symbols.app',
-  timeout: 30000,
+  timeout: 150000, // time limit of one request in ms (the default); 0 = none
   debug: false
 })
 
@@ -1153,6 +1153,23 @@ try {
   }
 }
 ```
+
+Every request has a time limit (the option `timeout`, 150 s). A request that
+ends there is not sent again, and the server may still have stored the change:
+
+```javascript
+import { isRequestTimeout } from '@symbo.ls/sdk'
+
+try {
+  await sdk.execute('comments', 'create', comment)
+} catch (error) {
+  if (isRequestTimeout(error)) {
+    // Say "maybe not saved", keep the words, or read the row again
+  }
+}
+```
+
+Streams, live lines, and a file after its first byte have no limit.
 
 ---
 

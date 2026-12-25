@@ -928,6 +928,8 @@ export const SERVICE_METHODS = {
   confirmStorefrontCashPayment: 'storefront',
   getStorefrontCheckoutSettings: 'storefront',
   setStorefrontCheckoutSettings: 'storefront',
+  getStorefrontCatalogSettings: 'storefront',
+  setStorefrontCatalogSettings: 'storefront',
   getStorefrontPaymentSettings: 'storefront',
   setStorefrontPaymentSettings: 'storefront',
   // Customer records + private files (explicit storefront-customer token),

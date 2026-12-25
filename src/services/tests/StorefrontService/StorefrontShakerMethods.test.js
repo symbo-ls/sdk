@@ -186,6 +186,26 @@ test('owner settings: checkout + payments ride the platform session (no customer
   done(t)
 })
 
+test('owner settings: what the public product list may show rides the platform session', async (t) => {
+  const { svc, call } = makeService()
+  await svc.getStorefrontCatalogSettings(WS)
+  await svc.setStorefrontCatalogSettings(WS, { listOutOfStock: true })
+  await svc.setStorefrontCatalogSettings(WS, { listOutOfStock: false })
+  t.deepEqual(
+    call.getCalls().map((c) => [c.args[0], c.args[1], c.args[2]]),
+    [
+      ['getStorefrontCatalogSettings', `/storefront/${WS}/settings/catalog`, { method: 'GET' }],
+      ['setStorefrontCatalogSettings', `/storefront/${WS}/settings/catalog`, { method: 'PUT', body: { listOutOfStock: true } }],
+      ['setStorefrontCatalogSettings', `/storefront/${WS}/settings/catalog`, { method: 'PUT', body: { listOutOfStock: false } }]
+    ]
+  )
+  t.throws(() => svc.getStorefrontCatalogSettings(), /workspaceId is required/)
+  t.throws(() => svc.setStorefrontCatalogSettings('', { listOutOfStock: true }), /workspaceId is required/)
+  t.throws(() => svc.setStorefrontCatalogSettings(WS), /settings is required/)
+  t.equal(call.callCount, 3, 'a refused call sends nothing')
+  done(t)
+})
+
 test('public checkout read + staff cash confirm (CORE-A routes)', async (t) => {
   const { svc, call } = makeService()
   await svc.getStorefrontCheckout(WS)
@@ -225,10 +245,10 @@ test('identity rule: every shopper method skips the platform session; owner sett
     'listStorefrontAppointments', 'getStorefrontBalances', 'listStorefrontLoyalty'
   ]
   for (const m of shopper) t.equal(svc._requiresInit(m), false, `${m} never attaches the platform token`)
-  for (const m of ['getStorefrontCheckoutSettings', 'setStorefrontCheckoutSettings', 'getStorefrontPaymentSettings', 'setStorefrontPaymentSettings', 'confirmStorefrontCashPayment']) {
+  for (const m of ['getStorefrontCheckoutSettings', 'setStorefrontCheckoutSettings', 'getStorefrontCatalogSettings', 'setStorefrontCatalogSettings', 'getStorefrontPaymentSettings', 'setStorefrontPaymentSettings', 'confirmStorefrontCashPayment']) {
     t.equal(svc._requiresInit(m), true, `${m} is an owner write on the platform session`)
   }
-  for (const m of [...shopper, 'listStorefrontBundles', 'listStorefrontCmsTypes', 'listStorefrontCmsEntries', 'subscribeStorefrontEvents', 'getStorefrontCheckoutSettings', 'setStorefrontPaymentSettings', 'confirmStorefrontCashPayment']) {
+  for (const m of [...shopper, 'listStorefrontBundles', 'listStorefrontCmsTypes', 'listStorefrontCmsEntries', 'subscribeStorefrontEvents', 'getStorefrontCheckoutSettings', 'getStorefrontCatalogSettings', 'setStorefrontCatalogSettings', 'setStorefrontPaymentSettings', 'confirmStorefrontCashPayment']) {
     t.equal(SERVICE_METHODS[m], 'storefront', `${m} is flat-exposed`)
   }
   t.end()

@@ -35,6 +35,9 @@ export {
 // SDK's internal path layout.
 export { BaseService } from './services/BaseService.js'
 
+// "No answer in time": the server may still have stored the change.
+export { REQUEST_TIMEOUT, isRequestTimeout } from './utils/requestLimit.js'
+
 // Export environment configuration
 export { default as environment } from './config/environment.js'
 

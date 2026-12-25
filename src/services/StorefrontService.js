@@ -866,6 +866,32 @@ export class StorefrontService extends BaseService {
     )
   }
 
+  // GET|PUT /core/storefront/:workspaceId/settings/catalog — owner|admin.
+  // `{ listOutOfStock: true | false }`: may the public product list show the
+  // products with no stock to a caller that asks for them
+  // (`includeOutOfStock: true`). A shop that never wrote it reads as false;
+  // another field is refused (400 `invalid_catalog`).
+  getStorefrontCatalogSettings (workspaceId) {
+    this._requireReady('getStorefrontCatalogSettings')
+    if (!workspaceId) throw new Error('workspaceId is required')
+    return this._call(
+      'getStorefrontCatalogSettings',
+      `/storefront/${encodeURIComponent(workspaceId)}/settings/catalog`,
+      { method: 'GET' }
+    )
+  }
+
+  setStorefrontCatalogSettings (workspaceId, settings) {
+    this._requireReady('setStorefrontCatalogSettings')
+    if (!workspaceId) throw new Error('workspaceId is required')
+    if (!settings || typeof settings !== 'object') throw new Error('settings is required')
+    return this._call(
+      'setStorefrontCatalogSettings',
+      `/storefront/${encodeURIComponent(workspaceId)}/settings/catalog`,
+      { method: 'PUT', body: settings }
+    )
+  }
+
   // GET|PUT /core/storefront/:workspaceId/settings/payments — owner|admin.
   // `{ keepz: { mode: 'test' | 'live' | 'off', integratorId, receiverId,
   // receiverType, publicKey, privateKey? (write-only), base } }`; the

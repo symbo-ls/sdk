@@ -1,6 +1,7 @@
 import environment from '../config/environment.js'
 import { getTokenManager } from '../utils/TokenManager.js'
 import { logger } from '../utils/logger.js'
+import { REQUEST_TIMEOUT, startRequestLimit } from '../utils/requestLimit.js'
 
 // Network-vs-HTTP distinction for fetch failures. A `TypeError: Failed
 // to fetch` (DNS / TLS / firewall / adblocker / offline) loses host
@@ -23,7 +24,8 @@ const _isNetworkFailure = (err) =>
 //
 // Retry ONLY a pre-send transport failure: `code === NETWORK_UNREACHABLE` AND no
 // HTTP `status`. A request that reached the server and came back 4xx/5xx is
-// never retried here.
+// never retried here, and neither is one that ended at its time limit
+// (REQUEST_TIMEOUT): the server may have it.
 //
 // Mutations are OPT-IN, never opt-out. A method-blind retry on POST would risk
 // duplicate Stripe checkouts, double credit top-ups, duplicate invoices (which
@@ -82,13 +84,15 @@ const _assertPlainAddress = (address) => {
 
 const _sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// An answer with an HTTP status, and the end at the time limit, say what they
+// are already.
 const _wrapRequestError = (error, url) => {
+  if (error?.status !== undefined || error?.code === REQUEST_TIMEOUT) return error
   const network = _isNetworkFailure(error)
   const msg = network
     ? `Network unreachable for ${url} — check connection / VPN / DNS / adblocker. (${error.message})`
     : `Request failed: ${error.message}`
   const wrapped = new Error(msg, { cause: error })
-  if (error?.status) wrapped.status = error.status
   if (network) wrapped.code = NETWORK_UNREACHABLE
   return wrapped
 }
@@ -128,6 +132,10 @@ const _inflightGets = new Map()
 // An error status is read the same way for every type: its JSON envelope
 // (`{ message }`) when it has one.
 const _RESPONSE_TYPES = new Set(['json', 'text', 'arrayBuffer', 'blob', 'response'])
+
+// The bodies that `_request` reads to their end under its time limit. A file
+// may take as long as it needs, and a Response is read by the caller.
+const _LIMITED_BODY_TYPES = new Set(['json', 'text'])
 
 const _readResponseBody = (response, responseType) => {
   switch (responseType) {
@@ -383,11 +391,13 @@ export class BaseService {
   }
 
   // Shared HTTP request method. `options.responseType` — see _RESPONSE_TYPES.
+  // `options.timeoutMs` — the time limit of this call (0 = none); without it
+  // the SDK option `timeout` counts. See utils/requestLimit.js.
   async _request (endpoint, options = {}) {
     _assertPlainAddress(`/core${endpoint}`)
     const url = `${this._apiUrl}/core${endpoint}`
     const method = String(options.method || 'GET').toUpperCase()
-    const { responseType = 'json', ...fetchOptions } = options
+    const { responseType = 'json', timeoutMs = this._options.timeout, ...fetchOptions } = options
     if (!_RESPONSE_TYPES.has(responseType)) {
       throw new Error(`Unknown responseType: ${responseType}`)
     }
@@ -433,9 +443,12 @@ export class BaseService {
     const maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES
     const runFetch = async () => {
       for (let attempt = 0; ; attempt++) {
+        const limit = startRequestLimit({ timeoutMs, method, body: options.body, signal: options.signal })
+        let response
         try {
-          const response = await fetch(url, {
+          response = await fetch(url, {
             ...fetchOptions,
+            signal: limit.signal,
             headers: {
               ...defaultHeaders,
               ...options.headers
@@ -465,18 +478,34 @@ export class BaseService {
             httpErr.status = response.status
             throw httpErr
           }
-
-          // Not awaited, as before: a body that fails to parse rejects to the
-          // caller as itself, never wrapped, tracked or retried here.
-          return _readResponseBody(response, responseType)
         } catch (error) {
-          const wrapped = error?.status !== undefined ? error : _wrapRequestError(error, url)
+          limit.end()
+          const wrapped = _wrapRequestError(limit.explain(error), url)
           if (_shouldRetryRequest(wrapped, method, options.methodName, attempt, maxRetries)) {
             await _sleep(_retryDelay(attempt))
             continue
           }
           this._trackServiceError(wrapped, { endpoint, methodName: options.methodName })
           throw wrapped
+        }
+
+        if (!_LIMITED_BODY_TYPES.has(responseType)) {
+          limit.release()
+          return _readResponseBody(response, responseType)
+        }
+        limit.restart()
+        try {
+          return await _readResponseBody(response, responseType)
+        } catch (error) {
+          // A body that fails to parse reaches the caller as itself, never
+          // wrapped, tracked or retried here. Only the time limit is ours.
+          const explained = limit.explain(error)
+          if (explained !== error) {
+            this._trackServiceError(explained, { endpoint, methodName: options.methodName })
+          }
+          throw explained
+        } finally {
+          limit.end()
         }
       }
     }
@@ -497,11 +526,13 @@ export class BaseService {
   // semantics so off-core wrappers (workspace-project, KV worker, Supabase
   // passthrough) don't have to re-implement them and silently lose telemetry.
   //
+  // `timeoutMs` as in `_request`.
+  //
   // `authHeader` overrides the TokenManager-derived header (e.g. when the
   // wrapper takes a Supabase JWT instead of the Symbols access token).
   // Pass `null` to send unauthenticated. Omit to use TokenManager.
   async _requestExternal (url, options = {}) {
-    const { methodName, authHeader, ...init } = options
+    const { methodName, authHeader, timeoutMs = this._options.timeout, ...init } = options
     const defaultHeaders = {}
     if (init.body !== undefined && !(init.body instanceof FormData)) {
       defaultHeaders['Content-Type'] = 'application/json'
@@ -531,9 +562,11 @@ export class BaseService {
     const maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES
     const runFetch = async () => {
       for (let attempt = 0; ; attempt++) {
+        const limit = startRequestLimit({ timeoutMs, method, body: init.body, signal: init.signal })
         try {
           const response = await fetch(url, {
             ...init,
+            signal: limit.signal,
             headers: { ...defaultHeaders, ...init.headers }
           })
 
@@ -550,17 +583,20 @@ export class BaseService {
           }
 
           if (response.status === 204) return null
+          limit.restart()
           const text = await response.text()
           if (!text) return null
           try { return JSON.parse(text) } catch { return text }
         } catch (error) {
-          const wrapped = error?.status !== undefined ? error : _wrapRequestError(error, url)
+          const wrapped = _wrapRequestError(limit.explain(error), url)
           if (_shouldRetryRequest(wrapped, method, methodName, attempt, maxRetries)) {
             await _sleep(_retryDelay(attempt))
             continue
           }
           this._trackServiceError(wrapped, { endpoint: url, methodName })
           throw wrapped
+        } finally {
+          limit.end()
         }
       }
     }
